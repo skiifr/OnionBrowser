@@ -1,0 +1,49 @@
+name: Onion PoW Lab device IPA
+on:
+  push:
+    branches: ['3.X']
+    paths:
+      - 'build-util/build-pow-ipa.sh'
+      - '.github/workflows/pow-ipa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pow-device-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify unsigned device IPA
+        shell: bash
+        run: bash build-util/build-pow-ipa.sh
+      - name: Upload IPA and source evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OnionPoWLab-device
+          path: |
+            pow-output/OnionPoWLab-unsigned.ipa
+            pow-output/IPA-SHA256.txt
+            pow-output/tor-sha256.txt
+            pow-output/linked-pow.txt
+            pow-output/source-revisions.txt
+            pow-output/corresponding-source.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoW-build-diagnostics
+          path: |
+            pow-output/*.log
+            pow-output/*.txt
+            vendor/Tor.framework/build/*.log
+          if-no-files-found: warn
+          retention-days: 7
