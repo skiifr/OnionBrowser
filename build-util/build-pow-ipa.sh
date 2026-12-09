@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Build a device-only, experimental PoW-capable Onion Browser.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+test "$(uname -s)" = Darwin
+xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-version
+OUT="$ROOT/pow-output"
+VENDOR="$ROOT/vendor/Tor.framework"
+mkdir -p "$OUT" "$ROOT/vendor"
+test ! -e "$VENDOR"
+git init "$VENDOR"
+git -C "$VENDOR" remote add origin https://github.com/iCepa/Tor.framework.git
+git -C "$VENDOR" fetch --depth 1 origin f5f5d972f815373c3d0cfded8493fbf419688e3a
+git -C "$VENDOR" checkout --detach FETCH_HEAD
+test "$(git -C "$VENDOR" rev-parse HEAD)" = f5f5d972f815373c3d0cfded8493fbf419688e3a
+
+# Keep the upstream dependency build functions; restrict their execution to
+# the one physical-device architecture needed for this experimental IPA.
+python3 - "$VENDOR" "$ROOT" <<'PY'
+import pathlib, re, sys
+vendor, root = map(pathlib.Path, sys.argv[1:])
+p = vendor / "build-xcframework.sh"
+s = p.read_text()
+assert 'TOR_VERSION="tor-0.4.9.18"' in s
+marker = "        --enable-pic \\\n"
+assert s.count(marker) == 1 and "--enable-gpl" not in s
+s = s.replace(marker, marker + "        --enable-gpl \\\n")
+cut = '\nif [ ! -z $WITH_CTOR ]; then\n'
+assert s.count(cut) == 1
+s = s.split(cut)[0] + '''
+build_liblzma iphoneos arm64 15.0
+build_libssl iphoneos arm64 15.0
+build_libevent iphoneos arm64 15.0
+build_libtor iphoneos arm64 15.0
+create_static_lib iphoneos
+xcodebuild -create-xcframework \\
+    -library "$BUILDDIR/iphoneos/tor.a" \\
+    -headers "$BUILDDIR/iphoneos/tor-headers" \\
+    -output "$ROOT/tor.xcframework"
+'''
+# Upstream header copy condition is inverted for the lzma-enabled variant.
+old = 'if [ ! -z "$NO_LZMA" ]; then\n        HEADERS='
+assert s.count(old) == 1
+s = s.replace(old, 'if [ -z "$NO_LZMA" ]; then\n        HEADERS=')
+p.write_text(s)
+# Use only the newly built CTor binary; no original release binary or Arti.
+p = vendor / "Package.swift"
+p.write_text('''// swift-tools-version: 6.3
+import PackageDescription
+let package = Package(
+    name: "TorFramework",
+    platforms: [.iOS(.v15), .macOS(.v12)],
+    products: [.library(name: "CTor", targets: ["CTor"])],
+    targets: [
+        .target(name: "TorCore", resources: [.process("PrivacyInfo.xcprivacy")], publicHeadersPath: "include"),
+        .binaryTarget(name: "tor", path: "tor.xcframework"),
+        .target(name: "CTor", dependencies: ["TorCore", "tor"], publicHeadersPath: "include",
+                linkerSettings: [.linkedLibrary("z")])
+    ],
+    swiftLanguageModes: [.v6]
+)
+''')
+# Replace the exact remote Swift package reference with a local reference.
+p = root / "OnionBrowser.xcodeproj/project.pbxproj"
+s = p.read_text()
+pattern = r'(A0724F0F30A222E9005E0A82 /\* XCRemoteSwiftPackageReference "Tor" \*/ = \{\n)\s*isa = XCRemoteSwiftPackageReference;\n\s*repositoryURL = "https://github.com/iCepa/Tor.framework";\n\s*requirement = \{\n\s*kind = upToNextMajorVersion;\n\s*minimumVersion = 409\.18\.1;\n\s*\};'
+s, n = re.subn(pattern, r'\1\t\t\tisa = XCLocalSwiftPackageReference;\n\t\t\trelativePath = vendor/Tor.framework;', s)
+assert n == 1, "Unexpected Tor package reference; refusing fallback"
+s = s.replace('XCRemoteSwiftPackageReference "Tor"', 'XCLocalSwiftPackageReference "Tor"')
+p.write_text(s)
+# Do not require iOS JIT permissions for HashX. This is Tor's documented
+# interpreted puzzle implementation, not the browser's JavaScript engine.
+p = root / "OnionBrowser/TorManager.swift"
+s = p.read_text()
+needle = '"SafeLogging": "1",'
+assert s.count(needle) == 1
+p.write_text(s.replace(needle, needle + '\n\t\t\t"CompiledProofOfWorkHash": "0",'))
+# Distinguish the experimental app from the upstream installation.
+p = root / "Resources/Info.plist"
+s = p.read_text()
+needle = '<string>Onion Browser</string>'
+assert s.count(needle) == 1
+p.write_text(s.replace(needle, '<string>Onion PoW Lab</string>'))
+PY
+
+for formula in automake autoconf libtool gettext; do
+  brew list --versions "$formula" >/dev/null 2>&1 || brew install "$formula"
+done
+export PATH="$(brew --prefix gettext)/bin:$(brew --prefix libtool)/bin:$PATH"
+# Debug mode keeps all compile logs and source; shell is explicit.
+bash "$VENDOR/build-xcframework.sh" -cd 2>&1 | tee "$OUT/tor-build.log"
+
+LIB="$VENDOR/build/iphoneos/libtor-arm64/lib/libtor.a"
+test -s "$LIB"
+xcrun lipo -verify_arch arm64 "$LIB"
+xcrun nm -gU "$LIB" > "$OUT/tor-symbols.txt"
+grep -Eq '[[:space:]]_equix_solve$' "$OUT/tor-symbols.txt"
+grep -Eq '[[:space:]]_hashx_exec$' "$OUT/tor-symbols.txt"
+test -d "$VENDOR/tor.xcframework"
+shasum -a 256 "$LIB" > "$OUT/tor-sha256.txt"
+
+# No credentials or privileged entitlements are required to make an unsigned
+# payload; installation requires the user's own signing/provisioning process.
+xcodebuild -project OnionBrowser.xcodeproj -scheme OnionBrowser \
+  -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath "$ROOT/pow-derived" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+  CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+  PRODUCT_BUNDLE_IDENTIFIER=cloud.skiifr.onionpowlab \
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=NO ENABLE_USER_SCRIPT_SANDBOXING=NO \
+  LD_GENERATE_MAP_FILE=YES \
+  build 2>&1 | tee "$OUT/xcodebuild.log"
+
+APP="$ROOT/pow-derived/Build/Products/Release-iphoneos/OnionBrowser.app"
+test -d "$APP"
+BIN="$APP/OnionBrowser"
+test -s "$BIN"
+xcrun lipo -verify_arch arm64 "$BIN"
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = cloud.skiifr.onionpowlab
+# Verify the final executable's link map, not just the intermediate archive.
+find "$ROOT/pow-derived" -type f -iname '*LinkMap*' -print > "$OUT/link-maps.txt"
+test -s "$OUT/link-maps.txt"
+while IFS= read -r map; do
+  grep -F '_equix_solve' "$map" || true
+done < "$OUT/link-maps.txt" > "$OUT/linked-pow.txt"
+test -s "$OUT/linked-pow.txt"
+
+mkdir -p "$OUT/staging/Payload"
+ditto "$APP" "$OUT/staging/Payload/OnionBrowser.app"
+(cd "$OUT/staging" && zip -qry "$OUT/OnionPoWLab-unsigned.ipa" Payload)
+unzip -tq "$OUT/OnionPoWLab-unsigned.ipa"
+shasum -a 256 "$OUT/OnionPoWLab-unsigned.ipa" > "$OUT/IPA-SHA256.txt"
+rm -rf "$OUT/staging"
+# Record the exact dependency revisions and retain corresponding sources.
+{
+  git -C "$ROOT" rev-parse HEAD
+  for d in "$VENDOR" "$VENDOR"/build/{tor,xz,openssl,libevent}; do
+    printf '%s ' "$(basename "$d")"
+    git -C "$d" rev-parse HEAD
+    git -C "$d" submodule status --recursive
+  done
+} > "$OUT/source-revisions.txt"
+mkdir -p "$OUT/source"
+git -C "$ROOT" archive HEAD | tar -xf - -C "$OUT/source"
+cp "$ROOT/OnionBrowser/TorManager.swift" "$OUT/source/OnionBrowser/TorManager.swift"
+cp "$ROOT/OnionBrowser.xcodeproj/project.pbxproj" "$OUT/source/OnionBrowser.xcodeproj/project.pbxproj"
+cp "$ROOT/Resources/Info.plist" "$OUT/source/Resources/Info.plist"
+mkdir -p "$OUT/source/vendor/Tor.framework"
+git -C "$VENDOR" archive HEAD | tar -xf - -C "$OUT/source/vendor/Tor.framework"
+cp "$VENDOR"/{Package.swift,build-xcframework.sh} "$OUT/source/vendor/Tor.framework/"
+mkdir -p "$OUT/source/vendor/Tor.framework/build"
+for dep in tor xz openssl libevent; do
+  # Retain checked-out sources, including submodules and applied Tor patch.
+  rsync -a --exclude=.git "$VENDOR/build/$dep/" "$OUT/source/vendor/Tor.framework/build/$dep/"
+done
+cp "$OUT/source-revisions.txt" "$OUT/source/"
+tar -czf "$OUT/corresponding-source.tar.gz" -C "$OUT/source" .
+rm -rf "$OUT/source"
+echo "Unsigned IPA packaged; real-device connectivity and puzzle execution remain unverified."
