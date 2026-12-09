@@ -273,7 +273,7 @@ class SettingsViewController: FixedFormViewController {
 
 
         form
-        +++ Section(header: "PoW Lab")
+        +++ Section(header: "PoW Lab", footer: "Opt-in, sanitized connection diagnostics.")
         <<< LabelRow() {
             $0.title = "Diagnostics / Debug Mode"
             $0.cell.accessoryType = .disclosureIndicator
