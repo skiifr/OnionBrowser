@@ -294,6 +294,7 @@ class TorManager {
 	}
 
     func setDiagnosticEvents(_ enable: Bool) {
+#if !POW_LAB
         guard let controller = torController, controller.isConnected, torSocks5 != nil else {
             if enable { PoWDiagnostics.shared.record("Built-in Tor not ready; will subscribe after bootstrap") }
             return
@@ -320,6 +321,7 @@ class TorManager {
             controller.listenForDiagnosticEvents(Array(existing.subtracting(diagnosticAdded)).sorted()) { _, _ in }
             diagnosticAdded.removeAll()
         }
+#endif
     }
 
     func getCircuits() async -> [TorCircuit] {

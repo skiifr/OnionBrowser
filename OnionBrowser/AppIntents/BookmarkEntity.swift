@@ -17,16 +17,24 @@ struct BookmarkEntity: AppEntity {
 		static var persistentIdentifier = "BookmarkEntityQuery"
 
 		func entities(for identifiers: [BookmarkEntity.ID]) async throws -> [BookmarkEntity] {
+#if POW_LAB
+            return []
+#else
 			return NcBookmarks
 				.find { identifiers.contains($0.id ?? Int.min) }
 				.map { BookmarkEntity($0) }
+#endif
 		}
 
 		@MainActor
 		func entities(matching string: String) async throws -> [BookmarkEntity] {
+#if POW_LAB
+            return []
+#else
 			return NcBookmarks
 				.find { $0.url.contains(string) || $0.title.contains(string) }
 				.map { BookmarkEntity($0) }
+#endif
 		}
 	}
 

@@ -17,16 +17,24 @@ struct TabEntity: AppEntity {
 		static var persistentIdentifier = "TabEntityQuery"
 
 		func entities(for identifiers: [TabEntity.ID]) async throws -> [TabEntity] {
+#if POW_LAB
+            return []
+#else
 			return await AppDelegate.shared?.allOpenTabs
 				.filter({ identifiers.contains($0.hash) })
 				.map { TabEntity($0) } ?? []
+#endif
 		}
 
 		@MainActor
 		func entities(matching string: String) async throws -> [TabEntity] {
+#if POW_LAB
+            return []
+#else
 			return AppDelegate.shared?.allOpenTabs
 				.filter({ $0.url.absoluteString.contains(string) || $0.title.contains(string) })
 				.map({ TabEntity($0) }) ?? []
+#endif
 		}
 	}
 

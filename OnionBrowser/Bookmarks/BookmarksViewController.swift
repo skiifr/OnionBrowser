@@ -63,12 +63,14 @@ class BookmarksViewController: UIViewController, UITableViewDataSource,
 		toolbarItems?.first?.accessibilityLabel = NSLocalizedString("Add Bookmark", comment: "")
 		toolbarItems?[1].accessibilityLabel = NSLocalizedString("Add Folder", comment: "")
 
+#if !POW_LAB
 		if folder.id == -1 {
 			toolbarItems?.append(contentsOf: [
 				UIBarButtonItem(title: NSLocalizedString("Sync", comment: ""), style: .plain,
 								target: self, action: #selector(showSyncScene)),
 				UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)])
 		}
+#endif
 
 		navigationItem.title = folder.title.isEmpty ? NSLocalizedString("Bookmarks", comment: "Scene title") : folder.title
 

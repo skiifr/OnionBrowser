@@ -187,6 +187,9 @@ class NcBookmark: Codable, Equatable, CustomStringConvertible {
 	}
 
 	class func icon(for url: URL) async -> UIImage? {
+#if POW_LAB
+        return nil
+#else
 		FavIcon.downloadSession = TorManager.shared.session(timeout: 15)
 
 		return await withCheckedContinuation { continuation in
@@ -206,6 +209,7 @@ class NcBookmark: Codable, Equatable, CustomStringConvertible {
 				continuation.resume(returning: nil)
 			}
 		}
+#endif
 	}
 
 

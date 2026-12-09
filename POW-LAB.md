@@ -17,3 +17,7 @@ References: https://onionservices.torproject.org/technology/security/pow/ and ht
 ## Runtime diagnostics
 
 Settings → PoW Lab → Diagnostics / Debug Mode. Off by default; enable, reproduce, return, copy or export. Bounded 1,200-entry in-memory capture; disable clears. Captures sanitized Tor HS_DESC, CIRC, STREAM, classified log messages, PoW effort when exposed, and main-frame HTTP status, redirects and navigation errors. No raw URLs, relay identities, cookies or request bodies. Does not expose raw SOCKS reply bytes or precise solver duration. Built-in Tor only; no automatic upload. The unsigned release keeps system Lockdown Mode enforced when it cannot be disabled without Apple's browser entitlement.
+
+## Privacy variant
+
+The POW_LAB build uses built-in Tor exclusively on iOS 17+, disables Orbot onboarding and request fallback, unified app logging and optional local diagnostics capture, live search suggestions, Nextcloud sync and automatic favicon downloads, and returns no bookmark/tab entities from Apple App Intents queries. Existing local app lock, Tor SafeLogging, bridge support, proxy checks and browser security settings remain. No claim of OS-wide anonymity, zero Apple telemetry or a complete dependency/network audit is made. Apple signing and WebKit remain required. User-initiated links and export actions remain available.

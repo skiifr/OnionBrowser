@@ -8,6 +8,23 @@
 import Foundation
 import OSLog
 
+#if POW_LAB
+public class Log {
+    static func error(for class: AnyClass, _ message: String) {}
+    static func debug(for class: AnyClass, _ message: String) {}
+    static func log(for class: AnyClass, level: OSLogType = .default, _ message: String) {}
+}
+final class PoWDiagnostics: @unchecked Sendable {
+    static let shared = PoWDiagnostics()
+    var enabled: Bool { false }
+    func setEnabled(_ value: Bool) {}
+    func clear() {}
+    func record(_ event: String) {}
+    func report() -> String { "" }
+    func control(_ line: String) {}
+    func browserError(_ error: Error, stage: String) {}
+}
+#else
 public class Log {
 
 	private static var loggers = [String: Logger]()
@@ -151,3 +168,5 @@ final class PoWDiagnostics: @unchecked Sendable {
         record("Web \(stage) error domain=\(domain) code=\(e.code)")
     }
 }
+
+#endif

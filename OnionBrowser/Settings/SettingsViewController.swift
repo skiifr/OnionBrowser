@@ -42,6 +42,7 @@ class SettingsViewController: FixedFormViewController {
 			barButtonSystemItem: .done, target: self, action: #selector(dismsiss_))
 		navigationItem.title = NSLocalizedString("Settings", comment: "Scene title")
 
+#if !POW_LAB
 		if Settings.useBuiltInTor == true {
 			form
 			+++ ButtonRow {
@@ -59,6 +60,7 @@ class SettingsViewController: FixedFormViewController {
 				}
 			}
 		}
+#endif
 
 		form
 		+++ defaultSecurityRow
@@ -272,6 +274,7 @@ class SettingsViewController: FixedFormViewController {
 		}
 
 
+#if !POW_LAB
         form
         +++ Section(header: "PoW Lab", footer: "Opt-in, sanitized connection diagnostics.")
         <<< LabelRow() {
@@ -283,6 +286,7 @@ class SettingsViewController: FixedFormViewController {
             self?.navigationController?.pushViewController(PoWDiagnosticsViewController(), animated: true)
         }
 
+#endif
         let section = Section(header: NSLocalizedString("Support", comment: "Section header"),
 							  footer: String(
 								format: NSLocalizedString("Version %@", comment: "Version info at end of scene"),
@@ -305,6 +309,7 @@ class SettingsViewController: FixedFormViewController {
 			self?.dismsiss_()
 		}
 
+#if !POW_LAB
 		if let url = URL(string: "itms-apps://itunes.apple.com/app/id519296448"),
 			UIApplication.shared.canOpenURL(url) {
 
@@ -320,6 +325,7 @@ class SettingsViewController: FixedFormViewController {
 				UIApplication.shared.open(url, options: [:])
 			}
 		}
+#endif
 
 		section
 		<<< LabelRow() {

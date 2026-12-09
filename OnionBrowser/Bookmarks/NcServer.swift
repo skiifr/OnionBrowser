@@ -108,6 +108,9 @@ class NcServer {
 	}
 
 	private class func build(for type: ItemType, _ id: Int? = nil, query: [URLQueryItem] = []) -> URLRequest? {
+#if POW_LAB
+        return nil
+#else
 		guard let server = Settings.nextcloudServer,
 			  !server.isEmpty,
 			  let username = Settings.nextcloudUsername,
@@ -137,6 +140,7 @@ class NcServer {
 		request.addValue("Basic \(auth)", forHTTPHeaderField: "Authorization")
 
 		return request
+#endif
 	}
 
 	private class func call<T: Codable>(_ request: URLRequest) async throws -> [T]? {

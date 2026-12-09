@@ -251,10 +251,16 @@ class Settings: IPtProxyUI_Shared.Settings {
 
 	class var searchLive: Bool {
 		get {
+#if POW_LAB
+            return false
+#else
 			UserDefaults.standard.bool(forKey: "search_engine_live")
+#endif
 		}
 		set {
+#if !POW_LAB
 			UserDefaults.standard.set(newValue, forKey: "search_engine_live")
+#endif
 		}
 	}
 
@@ -417,14 +423,20 @@ class Settings: IPtProxyUI_Shared.Settings {
 
 	class var useBuiltInTor: Bool? {
 		get {
+#if POW_LAB
+            return true
+#else
 			if UserDefaults.standard.object(forKey: "use_builtin_tor") == nil {
 				return nil
 			}
 
 			return UserDefaults.standard.bool(forKey: "use_builtin_tor")
+#endif
 		}
 		set {
+#if !POW_LAB
 			UserDefaults.standard.setValue(newValue, forKey: "use_builtin_tor")
+#endif
 		}
 	}
 
