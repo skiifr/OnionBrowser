@@ -4,13 +4,14 @@ on:
     branches: ['3.X']
     paths:
       - 'build-util/build-pow-ipa.sh'
+      - 'OnionBrowser/**'
       - '.github/workflows/pow-ipa.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: pow-device-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: xcode-27

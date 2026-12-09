@@ -78,6 +78,8 @@ class TorManager {
 
 	private var progressObs: Any?
 	private var establishedObs: Any?
+	private var diagnosticObs: Any?
+	private var diagnosticAdded = Set<String>()
 
 
 	private init() {
@@ -189,6 +191,7 @@ class TorManager {
 						progress = Int(p)
 					}
 
+					if let progress { PoWDiagnostics.shared.record("Tor bootstrap \(progress)%") }
 					progressCallback(progress, arguments?["SUMMARY"])
 
 					if progress ?? 0 >= 100 {
@@ -230,6 +233,8 @@ class TorManager {
 			}
 
 			torSocks5 = .hostPort(host: NWEndpoint.Host.ipv4(host), port: port)
+			PoWDiagnostics.shared.record("Tor SOCKS listener ready")
+			setDiagnosticEvents(PoWDiagnostics.shared.enabled)
 		}
 		catch {
 			stop()
@@ -268,6 +273,10 @@ class TorManager {
 	}
 
 	func stop() {
+		torController?.removeObserver(diagnosticObs)
+		diagnosticObs = nil
+		diagnosticAdded.removeAll()
+		PoWDiagnostics.shared.record("Tor stopped")
 		torSocks5 = nil
 
 		torController?.removeObserver(self.establishedObs)
@@ -284,7 +293,36 @@ class TorManager {
 		transport.stop()
 	}
 
-	func getCircuits() async -> [TorCircuit] {
+    func setDiagnosticEvents(_ enable: Bool) {
+        guard let controller = torController, controller.isConnected, torSocks5 != nil else {
+            if enable { PoWDiagnostics.shared.record("Built-in Tor not ready; will subscribe after bootstrap") }
+            return
+        }
+        let existing = Set(controller.events.array.compactMap { $0 as? String })
+        if enable {
+            guard diagnosticObs == nil else { return }
+            let wanted: Set<String> = ["HS_DESC", "CIRC", "STREAM", "INFO", "NOTICE", "WARN", "ERR"]
+            diagnosticAdded = wanted.subtracting(existing)
+            diagnosticObs = controller.addDiagnosticObserver { codes, lines, _ in
+                guard codes.first?.intValue == 650,
+                      let data = lines.first,
+                      let line = String(data: data, encoding: .utf8) else { return false }
+                PoWDiagnostics.shared.control(line)
+                return false // Do not consume events needed by other observers.
+            }
+            controller.listenForEvents(Array(existing.union(wanted)).sorted()) { success, _ in
+                PoWDiagnostics.shared.record(success ? "Tor diagnostic events subscribed" : "Tor diagnostic subscription failed")
+            }
+        } else {
+            guard diagnosticObs != nil else { return }
+            controller.removeObserver(diagnosticObs)
+            diagnosticObs = nil
+            controller.listenForEvents(Array(existing.subtracting(diagnosticAdded)).sorted()) { _, _ in }
+            diagnosticAdded.removeAll()
+        }
+    }
+
+    func getCircuits() async -> [TorCircuit] {
 		await torController?.circuits() ?? []
 	}
 

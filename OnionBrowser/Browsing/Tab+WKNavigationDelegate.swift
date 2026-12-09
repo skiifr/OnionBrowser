@@ -25,7 +25,11 @@ extension Tab: WKNavigationDelegate {
 			return decisionHandler(.cancel, preferences)
 		}
 
-		let url = result.url
+        let url = result.url
+        if navigationAction.targetFrame?.isMainFrame ?? false {
+            let method = navigationAction.request.httpMethod == "POST" ? "POST" : "other"
+            PoWDiagnostics.shared.record("Web main-frame request method=\(method) onion=\(url.isOnion)")
+        }
 
 		if let rule = UrlBlocker.shared.blockRule(for: url, withMain: self.url) {
 			applicableUrlBlockerRules.insert(rule)
@@ -83,7 +87,10 @@ extension Tab: WKNavigationDelegate {
 	func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
 				 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void)
 	{
-		let url = webView.url
+        let url = webView.url
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse {
+            PoWDiagnostics.shared.record("Web main-frame HTTP status=\(response.statusCode)")
+        }
 
 		// Redirect to provided Onion-Location, if any available, and
 		// - was not already served over an onion site,
@@ -123,7 +130,16 @@ extension Tab: WKNavigationDelegate {
 		}
 	}
 
-	func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
+        PoWDiagnostics.shared.record("Web provisional navigation started")
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation?) {
+        PoWDiagnostics.shared.record("Web server redirect")
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        PoWDiagnostics.shared.record("Web navigation committed")
 		url = webView.url ?? URL.start
 
 		tabDelegate?.updateChrome()
@@ -138,6 +154,7 @@ extension Tab: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+		PoWDiagnostics.shared.record("Web navigation finished callback")
 		Task {
 			// If we have JavaScript blocked, these will be empty.
 			var finalUrl = await stringByEvaluatingJavaScript(from: "window.location.href")
@@ -169,10 +186,12 @@ extension Tab: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) {
+		PoWDiagnostics.shared.browserError(error, stage: "committed")
 		handle(error: error, webView, navigation)
 	}
 
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
+		PoWDiagnostics.shared.browserError(error, stage: "provisional")
 		handle(error: error, webView, navigation)
 	}
 

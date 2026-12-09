@@ -272,7 +272,18 @@ class SettingsViewController: FixedFormViewController {
 		}
 
 
-		let section = Section(header: NSLocalizedString("Support", comment: "Section header"),
+        form
+        +++ Section(header: "PoW Lab")
+        <<< LabelRow() {
+            $0.title = "Diagnostics / Debug Mode"
+            $0.cell.accessoryType = .disclosureIndicator
+            $0.cell.selectionStyle = .default
+        }
+        .onCellSelection { [weak self] _, _ in
+            self?.navigationController?.pushViewController(PoWDiagnosticsViewController(), animated: true)
+        }
+
+        let section = Section(header: NSLocalizedString("Support", comment: "Section header"),
 							  footer: String(
 								format: NSLocalizedString("Version %@", comment: "Version info at end of scene"),
 								Bundle.main.version))
@@ -357,4 +368,106 @@ class SettingsViewController: FixedFormViewController {
 	@objc private func dismsiss_() {
 		navigationController?.dismiss(animated: true)
 	}
+}
+
+
+final class PoWDiagnosticsViewController: UIViewController {
+    private let toggle = UISwitch()
+    private let console = UITextView()
+    private var timer: Timer?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Diagnostics"
+        view.backgroundColor = .systemBackground
+        let label = UILabel()
+        label.text = "Debug capture"
+        toggle.isOn = PoWDiagnostics.shared.enabled
+        toggle.addTarget(self, action: #selector(changeCapture), for: .valueChanged)
+        let row = UIStackView(arrangedSubviews: [label, UIView(), toggle])
+        row.alignment = .center
+        let note = UILabel()
+        note.text = "Built-in Tor only. Enable capture, reproduce the problem, then return here. Turning off capture clears logs. Review before sharing."
+        note.numberOfLines = 0
+        note.font = .preferredFont(forTextStyle: .footnote)
+        note.textColor = .secondaryLabel
+        console.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        console.isEditable = false
+        console.backgroundColor = .secondarySystemBackground
+        console.layer.cornerRadius = 8
+        let copy = UIButton(type: .system)
+        copy.setTitle("Copy logs", for: .normal)
+        copy.addTarget(self, action: #selector(copyLogs), for: .touchUpInside)
+        let share = UIButton(type: .system)
+        share.setTitle("Export", for: .normal)
+        share.addTarget(self, action: #selector(shareLogs(_:)), for: .touchUpInside)
+        let clear = UIButton(type: .system)
+        clear.setTitle("Clear", for: .normal)
+        clear.addTarget(self, action: #selector(clearLogs), for: .touchUpInside)
+        let buttons = UIStackView(arrangedSubviews: [copy, share, clear])
+        buttons.distribution = .fillEqually
+        let stack = UIStackView(arrangedSubviews: [row, note, console, buttons])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            console.heightAnchor.constraint(greaterThanOrEqualToConstant: 100)
+        ])
+        refresh()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        toggle.isOn = PoWDiagnostics.shared.enabled
+        refresh()
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async { self?.refresh() }
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        timer?.invalidate()
+        timer = nil
+    }
+
+    @objc private func changeCapture() {
+        PoWDiagnostics.shared.setEnabled(toggle.isOn)
+        TorManager.shared.setDiagnosticEvents(toggle.isOn)
+        refresh()
+    }
+
+    private func refresh() {
+        let report = PoWDiagnostics.shared.report()
+        if console.text != report {
+            console.text = report
+            console.scrollRangeToVisible(NSRange(location: (report as NSString).length, length: 0))
+        }
+    }
+
+    @objc private func copyLogs() {
+        UIPasteboard.general.setItems([["public.utf8-plain-text": PoWDiagnostics.shared.report()]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        let alert = UIAlertController(title: "Copied", message: "Local clipboard expires in five minutes.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+
+    @objc private func shareLogs(_ sender: UIButton) {
+        let vc = UIActivityViewController(activityItems: [PoWDiagnostics.shared.report()], applicationActivities: nil)
+        vc.popoverPresentationController?.sourceView = sender
+        vc.popoverPresentationController?.sourceRect = sender.bounds
+        present(vc, animated: true)
+    }
+
+    @objc private func clearLogs() {
+        PoWDiagnostics.shared.clear()
+        refresh()
+    }
 }

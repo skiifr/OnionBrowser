@@ -45,6 +45,12 @@ old = 'if [ ! -z "$NO_LZMA" ]; then\n        HEADERS='
 assert s.count(old) == 1
 s = s.replace(old, 'if [ -z "$NO_LZMA" ]; then\n        HEADERS=')
 p.write_text(s)
+# Expose the existing private observer using an explicit Swift name.
+p = vendor / "Sources/TorCore/include/TORController.h"
+s = p.read_text()
+needle = "- (void)removeObserver:(nullable id)token;"
+assert s.count(needle) == 1
+p.write_text(s.replace(needle, "- (id)addObserver:(TORObserverBlock)observer NS_SWIFT_NAME(addDiagnosticObserver(_:));\n" + needle))
 # Use only the newly built CTor binary; no original release binary or Arti.
 p = vendor / "Package.swift"
 p.write_text('''// swift-tools-version: 6.3
@@ -110,7 +116,7 @@ xcodebuild -project OnionBrowser.xcodeproj -scheme OnionBrowser \
   CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   PRODUCT_BUNDLE_IDENTIFIER=cloud.skiifr.onionpowlab \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO ENABLE_USER_SCRIPT_SANDBOXING=NO \
-  LD_GENERATE_MAP_FILE=YES \
+  LD_GENERATE_MAP_FILE=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=POW_LAB \
   build 2>&1 | tee "$OUT/xcodebuild.log"
 
 APP="$ROOT/pow-derived/Build/Products/Release-iphoneos/OnionBrowser.app"
@@ -150,6 +156,7 @@ cp "$ROOT/Resources/Info.plist" "$OUT/source/Resources/Info.plist"
 mkdir -p "$OUT/source/vendor/Tor.framework"
 git -C "$VENDOR" archive HEAD | tar -xf - -C "$OUT/source/vendor/Tor.framework"
 cp "$VENDOR"/{Package.swift,build-xcframework.sh} "$OUT/source/vendor/Tor.framework/"
+cp "$VENDOR/Sources/TorCore/include/TORController.h" "$OUT/source/vendor/Tor.framework/Sources/TorCore/include/TORController.h"
 mkdir -p "$OUT/source/vendor/Tor.framework/build"
 for dep in tor xz openssl libevent; do
   # Retain checked-out sources, including submodules and applied Tor patch.

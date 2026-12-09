@@ -13,3 +13,7 @@ This isolated build tests the hypothesis that C Tor builds lacking Equi-X suppor
 Run the build on a macOS Xcode 27 runner with `bash build-util/build-pow-ipa.sh`. Output is an unsigned IPA plus hashes, build evidence and corresponding source archive. Signing is intentionally outside CI. SideInstaller must support signing the IPA and provisioning it for the device. Never enter Apple credentials into GitHub or share them in chat. No guarantee of installation, anonymity or access to any particular service. Device testing (including a known-good onion, authorized PoW test service and leak checks) is required before relying on it. Do not publish a binary until license and corresponding-source obligations are reviewed.
 
 References: https://onionservices.torproject.org/technology/security/pow/ and https://github.com/iCepa/Tor.framework/tree/409.18.1 .
+
+## Runtime diagnostics
+
+Settings → PoW Lab → Diagnostics / Debug Mode. Off by default; enable, reproduce, return, copy or export. Bounded 1,200-entry in-memory capture; disable clears. Captures sanitized Tor HS_DESC, CIRC, STREAM, classified log messages, PoW effort when exposed, and main-frame HTTP status, redirects and navigation errors. No raw URLs, relay identities, cookies or request bodies. Does not expose raw SOCKS reply bytes or precise solver duration. Built-in Tor only; no automatic upload. The unsigned release keeps system Lockdown Mode enforced when it cannot be disabled without Apple's browser entitlement.

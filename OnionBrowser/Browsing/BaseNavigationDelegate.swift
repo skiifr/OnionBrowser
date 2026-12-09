@@ -39,7 +39,7 @@ class BaseNavigationDelegate {
 		preferences.allowsContentJavaScript = hs.javaScript
 
 		if #available(iOS 16.0, *) {
-#if DEBUG
+#if DEBUG || POW_LAB
 			// There is no web-browser entitlement in debugging, and without that,
 			// *disabling* lockdown mode is disallowed and we would crash here.
 			// Hence, only try to enable it, if it's *not* enabled, yet, but it should.
