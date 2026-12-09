@@ -9,6 +9,9 @@ xcrun --sdk iphoneos --show-sdk-version
 OUT="$ROOT/pow-output"
 VENDOR="$ROOT/vendor/Tor.framework"
 mkdir -p "$OUT" "$ROOT/vendor"
+MODE="${1:-all}"
+case "$MODE" in all|--prepare|--native|--app) ;; *) echo "Unknown build mode: $MODE" >&2; exit 2;; esac
+if [[ "$MODE" == all || "$MODE" == --prepare ]]; then
 test ! -e "$VENDOR"
 git init "$VENDOR"
 git -C "$VENDOR" remote add origin https://github.com/iCepa/Tor.framework.git
@@ -100,7 +103,17 @@ needle = '<string>Onion Browser</string>'
 assert s.count(needle) == 1
 p.write_text(s.replace(needle, '<string>Onion PoW Lab</string>'))
 PY
+# Generate upstream metadata before Xcode plans its Info.plist preprocessing.
+# The aggregate target also runs the script, but it does not declare outputs.
+SRCROOT="$ROOT" bash -euo pipefail "$ROOT/build-util/mk_build_versions.sh"
+test -s "$ROOT/OnionBrowser/version.h"
+test -s "$ROOT/Resources/credits.html"
+cat "$ROOT/OnionBrowser/version.h"
+fi
+if [[ "$MODE" == --prepare ]]; then exit 0; fi
 
+if [[ "$MODE" == all || "$MODE" == --native ]]; then
+if [[ "${POW_NATIVE_CACHE_HIT:-false}" != true ]]; then
 for formula in automake autoconf libtool gettext; do
   brew list --versions "$formula" >/dev/null 2>&1 || brew install "$formula"
 done
@@ -116,6 +129,9 @@ if ! bash "$VENDOR/build-xcframework.sh" -cd 2>&1 | tee "$OUT/tor-build.log"; th
   done
   exit 1
 fi
+else
+  echo "Reusing cached native ARM64 Tor build; verifying architecture and PoW symbols again."
+fi
 
 LIB="$VENDOR/build/iphoneos/libtor-arm64/lib/libtor.a"
 test -s "$LIB"
@@ -126,7 +142,14 @@ grep -Eq '[[:space:]]_equix_solve$' "$OUT/tor-symbols.txt"
 grep -Eq '[[:space:]]_hashx_exec$' "$OUT/tor-symbols.txt"
 test -d "$VENDOR/tor.xcframework"
 shasum -a 256 "$LIB" > "$OUT/tor-sha256.txt"
+# Confirm cached sources are available for the corresponding-source archive.
+for d in "$VENDOR"/build/{tor,xz,openssl,libevent}; do git -C "$d" rev-parse --verify HEAD; done
+fi
+if [[ "$MODE" == --native ]]; then exit 0; fi
 
+test -s "$ROOT/OnionBrowser/version.h"
+test -s "$OUT/tor-sha256.txt"
+test -d "$VENDOR/tor.xcframework"
 # No credentials or privileged entitlements are required to make an unsigned
 # payload; installation requires the user's own signing/provisioning process.
 xcodebuild -project OnionBrowser.xcodeproj -scheme OnionBrowser \
