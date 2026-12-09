@@ -119,7 +119,8 @@ fi
 
 LIB="$VENDOR/build/iphoneos/libtor-arm64/lib/libtor.a"
 test -s "$LIB"
-xcrun lipo -verify_arch arm64 "$LIB"
+xcrun lipo "$LIB" -verify_arch arm64
+xcrun lipo -archs "$LIB"
 xcrun nm -gU "$LIB" > "$OUT/tor-symbols.txt"
 grep -Eq '[[:space:]]_equix_solve$' "$OUT/tor-symbols.txt"
 grep -Eq '[[:space:]]_hashx_exec$' "$OUT/tor-symbols.txt"
@@ -142,7 +143,8 @@ APP="$ROOT/pow-derived/Build/Products/Release-iphoneos/OnionBrowser.app"
 test -d "$APP"
 BIN="$APP/OnionBrowser"
 test -s "$BIN"
-xcrun lipo -verify_arch arm64 "$BIN"
+xcrun lipo "$BIN" -verify_arch arm64
+xcrun lipo -archs "$BIN"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = cloud.skiifr.onionpowlab
 # Verify the final executable's link map, not just the intermediate archive.
 find "$ROOT/pow-derived" -type f -iname '*LinkMap*' -print > "$OUT/link-maps.txt"
