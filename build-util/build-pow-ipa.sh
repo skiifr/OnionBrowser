@@ -40,6 +40,13 @@ xcodebuild -create-xcframework \\
     -headers "$BUILDDIR/iphoneos/tor-headers" \\
     -output "$ROOT/tor.xcframework"
 '''
+# XZ supports skipping translated manpages; this build disables docs anyway.
+start = s.index("build_liblzma() {")
+end = s.index("\nbuild_libssl() {", start)
+xz = s[start:end]
+old = "./autogen.sh"
+assert xz.count(old) == 1
+s = s[:start] + xz.replace(old, old + " --no-po4a") + s[end:]
 # Upstream header copy condition is inverted for the lzma-enabled variant.
 old = 'if [ ! -z "$NO_LZMA" ]; then\n        HEADERS='
 assert s.count(old) == 1
@@ -99,7 +106,16 @@ for formula in automake autoconf libtool gettext; do
 done
 export PATH="$(brew --prefix gettext)/bin:$(brew --prefix libtool)/bin:$PATH"
 # Debug mode keeps all compile logs and source; shell is explicit.
-bash "$VENDOR/build-xcframework.sh" -cd 2>&1 | tee "$OUT/tor-build.log"
+if ! bash "$VENDOR/build-xcframework.sh" -cd 2>&1 | tee "$OUT/tor-build.log"; then
+  echo "::error::Tor dependency build failed; relevant logs follow"
+  for log in "$VENDOR"/build/*.log; do
+    test -f "$log" || continue
+    echo "::group::$(basename "$log") (last 100 lines)"
+    tail -n 100 "$log"
+    echo "::endgroup::"
+  done
+  exit 1
+fi
 
 LIB="$VENDOR/build/iphoneos/libtor-arm64/lib/libtor.a"
 test -s "$LIB"
