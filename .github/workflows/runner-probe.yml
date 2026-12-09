@@ -1,0 +1,36 @@
+name: Hosted runner acquisition probe
+on:
+  push:
+    branches: ['3.X']
+    paths:
+      - '.github/workflows/runner-probe.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  linux-control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm hosted Linux runner
+        run: uname -a
+  xcode27-control:
+    runs-on: xcode-27
+    timeout-minutes: 5
+    steps:
+      - name: Confirm Xcode 27 runner
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+  macos26-control:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - name: Inventory alternate macOS runner
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app
+          xcrun --sdk iphoneos --show-sdk-version
