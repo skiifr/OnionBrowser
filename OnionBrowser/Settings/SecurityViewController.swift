@@ -17,7 +17,13 @@ class SecurityViewController: FixedFormViewController {
 	var host: String?
 
 
-	private static let uaStrings = NSDictionary(contentsOfFile: Bundle.main.path(forResource: "ua-strings", ofType: "plist")!) as! [String: String]
+	private static let uaStrings: [String: String] = {
+        guard let path = Bundle.main.path(forResource: "ua-strings", ofType: "plist") else { return [:] }
+        return NSDictionary(contentsOfFile: path) as? [String: String] ?? [:]
+    }()
+
+    private var syncingSecurityRows = false
+    private var confirmingSecurityChange = false
 
 
 	private lazy var hostSettings = host?.isEmpty ?? true
@@ -34,6 +40,9 @@ class SecurityViewController: FixedFormViewController {
 
 	private let lockdownModeRow = SwitchRow() {
 		$0.title = NSLocalizedString("Lockdown Mode", comment: "Option title")
+#if POW_LAB
+        $0.title = "WebKit Lockdown Mode (system restrictions still apply)"
+#endif
 		$0.cell.switchControl.onTintColor = .accent
 		$0.cell.textLabel?.numberOfLines = 0
 	}
@@ -86,80 +95,65 @@ class SecurityViewController: FixedFormViewController {
 
 		<<< securityPresetsRow
 		.onChange { [weak self] row in
-			// Only change other settings, if a non-custom preset was chosen.
-			// Do nothing, if it was unselected.
-			if let values = row.value?.values {
-
-				// Force-set this, because #onChange callbacks are only called,
-				// when values actually change. So this might lead to a host
-				// still being configured for default values, although these should
-				// be set hard.
-				self?.hostSettings.javaScript = values.javaScript
-				self?.hostSettings.lockdownMode = values.lockdownMode
-				self?.hostSettings.orientationAndMotion = values.orientationAndMotion
-				self?.hostSettings.mediaCapture = values.mediaCapture
-
-				self?.javaScriptRow.value = values.javaScript
-				self?.lockdownModeRow.value = values.lockdownMode
-				self?.orientationAndMotionRow.value = values.orientationAndMotion
-				self?.mediaCaptureRow.value = values.mediaCapture
-
-				self?.javaScriptRow.updateCell()
-				self?.lockdownModeRow.updateCell()
-				self?.orientationAndMotionRow.updateCell()
-				self?.mediaCaptureRow.updateCell()
-			}
-		}
+            guard let self, !self.syncingSecurityRows,
+                  let values = row.value?.values else { return }
+            guard !self.confirmingSecurityChange else {
+                self.syncSecurityRows()
+                return
+            }
+            self.applySecurity(values.javaScript, values.lockdownMode,
+                               values.orientationAndMotion, values.mediaCapture)
+        }
 
 		+++ javaScriptRow
 		.onChange { [weak self] row in
-			guard let hostSettings = self?.hostSettings else {
+			guard let self, !self.syncingSecurityRows else {
 				return
 			}
 
-			self?.alertBeforeChange(
+			self.alertBeforeChange(
 				row.value ?? false,
-				hostSettings.lockdownMode,
-				hostSettings.orientationAndMotion,
-				hostSettings.mediaCapture)
+				self.hostSettings.lockdownMode,
+				self.hostSettings.orientationAndMotion,
+				self.hostSettings.mediaCapture)
 		}
 
 		<<< lockdownModeRow
 		.onChange { [weak self] row in
-			guard let hostSettings = self?.hostSettings else {
+			guard let self, !self.syncingSecurityRows else {
 				return
 			}
 
-			self?.alertBeforeChange(
-				hostSettings.javaScript,
+			self.alertBeforeChange(
+				self.hostSettings.javaScript,
 				row.value ?? false,
-				hostSettings.orientationAndMotion,
-				hostSettings.mediaCapture)
+				self.hostSettings.orientationAndMotion,
+				self.hostSettings.mediaCapture)
 		}
 
 		<<< orientationAndMotionRow
 		.onChange { [weak self] row in
-			guard let hostSettings = self?.hostSettings else {
+			guard let self, !self.syncingSecurityRows else {
 				return
 			}
 
-			self?.alertBeforeChange(
-				hostSettings.javaScript,
-				hostSettings.lockdownMode,
+			self.alertBeforeChange(
+				self.hostSettings.javaScript,
+				self.hostSettings.lockdownMode,
 				row.value ?? false,
-				hostSettings.mediaCapture)
+				self.hostSettings.mediaCapture)
 		}
 
 		<<< mediaCaptureRow
 		.onChange { [weak self] row in
-			guard let hostSettings = self?.hostSettings else {
+			guard let self, !self.syncingSecurityRows else {
 				return
 			}
 
-			self?.alertBeforeChange(
-				hostSettings.javaScript,
-				hostSettings.lockdownMode,
-				hostSettings.orientationAndMotion,
+			self.alertBeforeChange(
+				self.hostSettings.javaScript,
+				self.hostSettings.lockdownMode,
+				self.hostSettings.orientationAndMotion,
 				row.value ?? false)
 		}
 
@@ -310,72 +304,63 @@ class SecurityViewController: FixedFormViewController {
 		dismiss(animated: true)
 	}
 
-	private var calledTwice = false
+    // Updating the model and its controls is one transaction. Eureka's
+    // programmatic value setters invoke onChange, so suppress re-entry.
+    private func syncSecurityRows() {
+        syncingSecurityRows = true
+        defer { syncingSecurityRows = false }
+        javaScriptRow.value = hostSettings.javaScript
+        lockdownModeRow.value = hostSettings.lockdownMode
+        orientationAndMotionRow.value = hostSettings.orientationAndMotion
+        mediaCaptureRow.value = hostSettings.mediaCapture
+        securityPresetsRow.value = SecurityPreset(hostSettings)
+        javaScriptRow.updateCell()
+        lockdownModeRow.updateCell()
+        orientationAndMotionRow.updateCell()
+        mediaCaptureRow.updateCell()
+        securityPresetsRow.updateCell()
+    }
 
-	private func alertBeforeChange(_ javaScript: Bool, _ lockdownMode: Bool, _ orientationAndMotion: Bool, _ mediaCapture: Bool) {
+    private func applySecurity(_ javaScript: Bool, _ lockdownMode: Bool,
+                               _ orientationAndMotion: Bool, _ mediaCapture: Bool) {
+        hostSettings.javaScript = javaScript
+        hostSettings.lockdownMode = lockdownMode
+        hostSettings.orientationAndMotion = orientationAndMotion
+        hostSettings.mediaCapture = mediaCapture
+        syncSecurityRows()
+    }
 
-		let preset = SecurityPreset(javaScript, lockdownMode, orientationAndMotion, mediaCapture)
+    private func alertBeforeChange(_ javaScript: Bool, _ lockdownMode: Bool,
+                                   _ orientationAndMotion: Bool, _ mediaCapture: Bool) {
+        guard !syncingSecurityRows else { return }
+        guard !confirmingSecurityChange else {
+            syncSecurityRows()
+            return
+        }
 
-		let okHandler = { [weak self] in
-			self?.hostSettings.javaScript = javaScript
-			self?.hostSettings.lockdownMode = lockdownMode
-			self?.hostSettings.orientationAndMotion = orientationAndMotion
-			self?.hostSettings.mediaCapture = mediaCapture
+        let preset = SecurityPreset(javaScript, lockdownMode, orientationAndMotion, mediaCapture)
+        guard preset == .custom && SecurityPreset(hostSettings) != .custom else {
+            applySecurity(javaScript, lockdownMode, orientationAndMotion, mediaCapture)
+            return
+        }
 
-			self?.securityPresetsRow.value = SecurityPreset(self?.hostSettings)
-			self?.securityPresetsRow.updateCell()
-		}
-
-		if !calledTwice && preset == .custom && securityPresetsRow.value != .custom {
-			let cancelHandler = { [weak self] in
-				self?.javaScriptRow.value = self?.hostSettings.javaScript
-				self?.lockdownModeRow.value = self?.hostSettings.lockdownMode
-				self?.orientationAndMotionRow.value = self?.hostSettings.orientationAndMotion
-				self?.mediaCaptureRow.value = self?.hostSettings.mediaCapture
-
-				self?.javaScriptRow.updateCell()
-				self?.lockdownModeRow.updateCell()
-				self?.orientationAndMotionRow.updateCell()
-				self?.mediaCaptureRow.updateCell()
-
-				self?.calledTwice = false
-			}
-
-			let alert = AlertController(title: nil, message: nil)
-			let cv = alert.contentView
-
-			let illustration = UIImageView(image: UIImage(named: "custom-shield"))
-			illustration.translatesAutoresizingMaskIntoConstraints = false
-			cv.addSubview(illustration)
-			illustration.topAnchor.constraint(equalTo: cv.topAnchor, constant: -16).isActive = true
-			illustration.widthAnchor.constraint(equalToConstant: 24).isActive = true
-			illustration.heightAnchor.constraint(equalToConstant: 30).isActive = true
-			illustration.centerXAnchor.constraint(equalTo: cv.centerXAnchor).isActive = true
-
-			let message = UILabel()
-			message.translatesAutoresizingMaskIntoConstraints = false
-			message.text = NSLocalizedString("By editing this setting, you have created a custom security setting.", comment: "")
-			message.font = .boldSystemFont(ofSize: 16)
-			message.textAlignment = .center
-			message.numberOfLines = 0
-			cv.addSubview(message)
-			message.topAnchor.constraint(equalTo: illustration.bottomAnchor, constant: 8).isActive = true
-			message.leftAnchor.constraint(equalTo: cv.leftAnchor).isActive = true
-			message.rightAnchor.constraint(equalTo: cv.rightAnchor).isActive = true
-			message.bottomAnchor.constraint(equalTo: cv.bottomAnchor, constant: -16).isActive = true
-
-			alert.addAction(AlertAction(
-				title: NSLocalizedString("Cancel", comment: ""), style: .preferred,
-				handler: { _ in cancelHandler() }))
-			alert.addAction(AlertAction(
-				title: NSLocalizedString("OK", comment: ""), style: .normal,
-				handler: { _ in okHandler() }))
-
-			present(alert)
-		}
-		else {
-			okHandler()
-			calledTwice = false
-		}
-	}
+        // Restore the committed state until the user explicitly confirms.
+        syncSecurityRows()
+        guard presentedViewController == nil, view.window != nil else { return }
+        confirmingSecurityChange = true
+        let alert = UIAlertController(
+            title: NSLocalizedString("Custom", comment: "Security level"),
+            message: NSLocalizedString("By editing this setting, you have created a custom security setting.", comment: ""),
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel) { [weak self] _ in
+            self?.confirmingSecurityChange = false
+            self?.syncSecurityRows()
+        })
+        alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { [weak self] _ in
+            guard let self else { return }
+            self.confirmingSecurityChange = false
+            self.applySecurity(javaScript, lockdownMode, orientationAndMotion, mediaCapture)
+        })
+        present(alert, animated: true)
+    }
 }

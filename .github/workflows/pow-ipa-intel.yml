@@ -30,6 +30,14 @@ jobs:
           swift --version
           xcrun --sdk iphoneos --show-sdk-version
           swift --version | grep -E 'Swift version 6\.[3-9]|Swift version [7-9]\.'
+      - name: Parse settings and browser changes before native work
+        shell: bash
+        run: |
+          set -euo pipefail
+          for source in OnionBrowser/Settings/*.swift OnionBrowser/Browsing/Tab*.swift; do
+            xcrun swiftc -frontend -parse -D POW_LAB "$source"
+          done
+          bash -n build-util/build-pow-ipa.sh
       - name: Prepare sources and generate app metadata
         shell: bash
         run: bash build-util/build-pow-ipa.sh --prepare

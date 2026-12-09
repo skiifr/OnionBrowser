@@ -21,3 +21,7 @@ Settings → PoW Lab → Diagnostics / Debug Mode. Off by default; enable, repro
 ## Privacy variant
 
 The POW_LAB build uses built-in Tor exclusively on iOS 17+, disables Orbot onboarding and request fallback, unified app logging and optional local diagnostics capture, live search suggestions, Nextcloud sync and automatic favicon downloads, and returns no bookmark/tab entities from Apple App Intents queries. Existing local app lock, Tor SafeLogging, bridge support, proxy checks and browser security settings remain. No claim of OS-wide anonymity, zero Apple telemetry or a complete dependency/network audit is made. Apple signing and WebKit remain required. User-initiated links and export actions remain available.
+
+## Settings stability pass
+
+Security preset and switch edits now update the model and controls as a single guarded transaction. Custom changes require one confirmation; cancel restores the committed UI. App-lock changes no longer detach the form delegate. No-op host saves avoid needless tab reloads; changed site UA is applied before refresh. WebView progress observers and refresh targets are explicitly removed. Storage and search-engine selection guard stale indices; deleted search engines fall back safely. The build parses affected Swift sources before native work. These are source-level fixes; real-device crash reproduction and regression tests are still required.

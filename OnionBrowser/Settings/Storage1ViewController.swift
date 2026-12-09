@@ -139,7 +139,9 @@ class Storage1ViewController: SearchableTableViewController {
 		UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
 
         if editingStyle == .delete {
-			let host = (isFiltering ? filtered : hosts)[indexPath.row]
+			let visible = isFiltering ? filtered : hosts
+			guard visible.indices.contains(indexPath.row) else { return }
+			let host = visible[indexPath.row]
 
 			WebsiteStorage.shared.remove(for: host, ignoreWhitelist: true)
 
@@ -162,14 +164,16 @@ class Storage1ViewController: SearchableTableViewController {
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
 		// Must be the show-all cell, others can't be selected.
 		if indexPath.section == 0 {
-			if showShortlist && indexPath.row == 10 && hosts.count > 11 {
+			if !isFiltering && showShortlist && indexPath.row == 10 && hosts.count > 11 {
 				showShortlist = false
 
 				tableView.reloadSections(IndexSet(integer: 0), with: .automatic)
 			}
 			else {
 				let vc = Storage2ViewController()
-				vc.host = (isFiltering ? filtered : hosts)[indexPath.row]
+				let visible = isFiltering ? filtered : hosts
+				guard visible.indices.contains(indexPath.row) else { return }
+				vc.host = visible[indexPath.row]
 				navigationController?.pushViewController(vc, animated: true)
 			}
 		}

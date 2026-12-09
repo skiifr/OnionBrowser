@@ -54,6 +54,7 @@ class SearchEnginesViewController: FixedFormViewController {
 
 				$0.trailingSwipe.actions.append(SwipeAction(style: .destructive, title: NSLocalizedString("Delete", comment: ""), handler: { [weak self] _, row, callback in
 					guard let engine = (row as? ListCheckRow<SearchEngine>)?.selectableValue else {
+						callback?(false)
 						return
 					}
 
@@ -61,6 +62,7 @@ class SearchEnginesViewController: FixedFormViewController {
 
 					if Settings.searchEngine == engine {
 						let engine = Settings.searchEngines.first
+						if let engine { Settings.searchEngine = engine }
 
 						let row = (self?.section.allRows as? [ListCheckRow<SearchEngine>])?.first(where: { $0.selectableValue == engine })
 						row?.value = row?.selectableValue
@@ -92,6 +94,7 @@ class SearchEnginesViewController: FixedFormViewController {
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
 		if tableView.isEditing && indexPath.section == 0 {
+			guard section.allRows.indices.contains(indexPath.row) else { return }
 			add((section.allRows[indexPath.row] as? ListCheckRow<SearchEngine>)?.selectableValue)
 		}
 		else {

@@ -30,11 +30,14 @@ extension Tab {
 		webView.addGestureRecognizer(swipeForward)
 
 		// Pull down to refresh.
+		refresher.removeTarget(self, action: #selector(refresherTriggered), for: .valueChanged)
 		refresher.addTarget(self, action: #selector(refresherTriggered), for: .valueChanged)
 		scrollView?.addSubview(refresher)
 	}
 
 	func removeGestureRecognizers() {
+		refresher.removeTarget(self, action: #selector(refresherTriggered), for: .valueChanged)
+		refresher.removeFromSuperview()
 		for gr in webView?.gestureRecognizers ?? [] {
 			webView?.removeGestureRecognizer(gr)
 		}

@@ -239,6 +239,7 @@ class Tab: UIView {
 	private var snapshot: UIImage?
 
 	private var closing = false
+	private var observingWebProgress = false
 
 
 	init(restorationId: String?, configuration: WKWebViewConfiguration? = nil) {
@@ -515,7 +516,10 @@ class Tab: UIView {
 
 		webView?.add(to: self)
 
-		webView?.addObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress), options: .new, context: nil)
+		if let webView {
+			webView.addObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress), options: .new, context: nil)
+			observingWebProgress = true
+		}
 
 		setupGestureRecognizers()
 
@@ -537,6 +541,10 @@ class Tab: UIView {
 
 	private func destructWebView() {
 		NotificationCenter.default.removeObserver(self)
+		if observingWebProgress, let webView {
+			webView.removeObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress))
+		}
+		observingWebProgress = false
 
 		scrollView?.delegate = nil
 		webView?.uiDelegate = nil
@@ -545,8 +553,6 @@ class Tab: UIView {
 		removeGestureRecognizers()
 
 		stop()
-		webView?.loadHTMLString("", baseURL: nil)
-
 		webView?.removeFromSuperview()
 		webView = nil
 	}
@@ -555,10 +561,17 @@ class Tab: UIView {
 	private func hostSettingsChanged(_ notification: Notification) {
 		let host = notification.object as? String
 
-		// Refresh on default changes and specific changes for this host.
-		if host == nil || host == self.url.host {
-			self.refresh()
-		}
+		guard !closing else { return }
+        let currentHost = self.url.host
+        let matches = host == nil || host == currentHost ||
+            (host.map { changed in currentHost?.hasSuffix("." + changed) ?? false } ?? false)
+        guard matches else { return }
+        // Apply changed UA before reload; don't retain stale per-site overrides.
+        let ua = HostSettings.for(currentHost).userAgent
+        webView?.customUserAgent = ua.isEmpty
+            ? (Self.defaultUserAgent.isEmpty ? nil : Self.defaultUserAgent)
+            : ua
+        refresh()
 	}
 
 

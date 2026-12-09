@@ -79,8 +79,8 @@ class HostSettings: NSObject {
 		// If no host given, return default host settings.
 		guard let host = host, !host.isEmpty else {
 			// If user-customized default host settings available, return these.
-			if has(defaultHost) {
-				return HostSettings(for: defaultHost, raw: raw[defaultHost]!)
+			if let settings = raw[defaultHost] {
+				return HostSettings(for: defaultHost, raw: settings)
 			}
 
 			// ...else return hardcoded defaults.
@@ -88,8 +88,8 @@ class HostSettings: NSObject {
 		}
 
 		// If user-customized settings for this host available, return these.
-		if has(host) {
-			return HostSettings(for: host, raw: raw[host]!)
+		if let settings = raw[host] {
+			return HostSettings(for: host, raw: settings)
 		}
 
 		// ...else return new empty settings for this host which will trigger
@@ -106,7 +106,8 @@ class HostSettings: NSObject {
 	- returns: true, if we have explicit settings for that host, false, if not.
 	*/
 	class func has(_ host: String?) -> Bool {
-		return !(host?.isEmpty ?? true) && raw.keys.contains(host!)
+		guard let host, !host.isEmpty else { return false }
+		return raw[host] != nil
 	}
 
 	/**
@@ -345,6 +346,8 @@ class HostSettings: NSObject {
 	@discardableResult
 	@objc
 	func save() -> HostSettings.Type {
+		// No-op saves must not trigger a reload of every open page.
+		guard Self.raw[host] != raw else { return type(of: self) }
 		Self.raw[host] = raw
 
 		let host = self.host == Self.defaultHost ? nil : self.host

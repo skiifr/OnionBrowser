@@ -210,11 +210,11 @@ class Settings: IPtProxyUI_Shared.Settings {
 
 			let name = UserDefaults.standard.object(forKey: "search_engine") as? String
 
-			if name == nil, let defaultEngine = searchEngines.first {
-				return defaultEngine
+			if let name {
+				let candidate = SearchEngine(name: name, type: type)
+				if candidate.details != nil { return candidate }
 			}
-
-			return SearchEngine(name: name ?? "", type: type)
+			return searchEngines.first ?? SearchEngine(name: "", type: .builtIn)
 		}
 		set {
 			UserDefaults.standard.set(newValue.name, forKey: "search_engine")

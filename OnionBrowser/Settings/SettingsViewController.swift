@@ -14,6 +14,8 @@ import OrbotKit
 
 class SettingsViewController: FixedFormViewController {
 
+	private var updatingAppLock = false
+
 	private let defaultSecurityRow = LabelRow() {
 		$0.title = NSLocalizedString("Default Security", comment: "Option title")
 		$0.cell.textLabel?.numberOfLines = 0
@@ -69,8 +71,7 @@ class SettingsViewController: FixedFormViewController {
 		}
 
 		+++ Section(header: NSLocalizedString("Search", comment: "Section header"),
-					footer: NSLocalizedString("When disabled, all text entered in search bar will be sent to the search engine unless it starts with \"http\".",
-											  comment: "Explanation in section footer"))
+					footer: NSLocalizedString("Choose your search engine. Automatic search suggestions are disabled in the privacy build.", comment: "Explanation in section footer"))
 
 		<<< searchEngineRow
 		.onCellSelection { [weak self] _, _ in
@@ -80,6 +81,10 @@ class SettingsViewController: FixedFormViewController {
 		<<< SwitchRow() {
 			$0.title = NSLocalizedString("Auto-Complete Search Results", comment: "Option title")
 			$0.value = Settings.searchLive
+#if POW_LAB
+            $0.disabled = true
+            $0.title = "Auto-complete disabled for privacy"
+#endif
 			$0.cell.switchControl.onTintColor = .accent
 			$0.cell.textLabel?.numberOfLines = 0
 		}
@@ -92,6 +97,9 @@ class SettingsViewController: FixedFormViewController {
 		<<< SwitchRow() {
 			$0.title = NSLocalizedString("Stop Auto-Complete at First Dot", comment: "Option title")
 			$0.value = Settings.searchLiveStopDot
+#if POW_LAB
+            $0.disabled = true
+#endif
 			$0.cell.switchControl.onTintColor = .accent
 			$0.cell.textLabel?.numberOfLines = 0
 		}
@@ -154,6 +162,9 @@ class SettingsViewController: FixedFormViewController {
 			$0.cell.textLabel?.numberOfLines = 0
 		}
 		.onChange { [weak self] row in
+            guard let self, !self.updatingAppLock else { return }
+            self.updatingAppLock = true
+            defer { self.updatingAppLock = false }
 			let newValue: Bool
 
 			if row.value ?? false {
@@ -165,16 +176,9 @@ class SettingsViewController: FixedFormViewController {
 
 			// Seems, we can't create a key. Maybe running on a simulator?
 			if newValue != row.value {
-				// Quirky way of disabling the onChange callback to avoid an endless loop.
-				self?.form.delegate = nil
-
+				// Keep the form delegate installed; only suppress our own callback.
 				row.value = newValue
 				row.updateCell()
-
-				row.disabled = true
-				row.evaluateDisabled()
-
-				self?.form.delegate = self // Enable callback again.
 			}
 		}
 
