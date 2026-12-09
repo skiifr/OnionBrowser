@@ -310,14 +310,14 @@ class TorManager {
                 PoWDiagnostics.shared.control(line)
                 return false // Do not consume events needed by other observers.
             }
-            controller.listenForEvents(Array(existing.union(wanted)).sorted()) { success, _ in
+            controller.listenForDiagnosticEvents(Array(existing.union(wanted)).sorted()) { success, _ in
                 PoWDiagnostics.shared.record(success ? "Tor diagnostic events subscribed" : "Tor diagnostic subscription failed")
             }
         } else {
             guard diagnosticObs != nil else { return }
             controller.removeObserver(diagnosticObs)
             diagnosticObs = nil
-            controller.listenForEvents(Array(existing.subtracting(diagnosticAdded)).sorted()) { _, _ in }
+            controller.listenForDiagnosticEvents(Array(existing.subtracting(diagnosticAdded)).sorted()) { _, _ in }
             diagnosticAdded.removeAll()
         }
     }

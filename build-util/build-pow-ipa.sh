@@ -50,7 +50,10 @@ p = vendor / "Sources/TorCore/include/TORController.h"
 s = p.read_text()
 needle = "- (void)removeObserver:(nullable id)token;"
 assert s.count(needle) == 1
-p.write_text(s.replace(needle, "- (id)addObserver:(TORObserverBlock)observer NS_SWIFT_NAME(addDiagnosticObserver(_:));\n" + needle))
+s = s.replace(needle, "- (id)addObserver:(TORObserverBlock)observer NS_SWIFT_NAME(addDiagnosticObserver(_:));\n" + needle)
+needle = "- (void)listenForEvents:(NSArray<NSString *> *)events completion:(void (^__nullable)(BOOL success, NSError * __nullable error))completion;"
+assert s.count(needle) == 1
+p.write_text(s.replace(needle, needle[:-1] + " NS_SWIFT_NAME(listenForDiagnosticEvents(_:completion:));"))
 # Use only the newly built CTor binary; no original release binary or Arti.
 p = vendor / "Package.swift"
 p.write_text('''// swift-tools-version: 6.3
