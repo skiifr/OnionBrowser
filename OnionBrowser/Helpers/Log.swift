@@ -126,8 +126,9 @@ final class PoWDiagnostics: @unchecked Sendable {
             }
             record("Tor circuit \(state) purpose=\(purpose) hs=\(hs) reason=\(reason)\(effort)")
         case "STREAM":
-            record("Tor stream \(allowed(p.count > 2 ? p[2] : nil, ["NEW","NEWRESOLVE","SENTCONNECT","SENTRESOLVE",
-                "SUCCEEDED","FAILED","CLOSED","DETACHED","REMAP","CONTROLLER"])) reason=\(reason)")
+            let state = allowed(p.count > 2 ? p[2] : nil, ["NEW","NEWRESOLVE","SENTCONNECT","SENTRESOLVE",
+                "SUCCEEDED","FAILED","CLOSED","DETACHED","REMAP","CONTROLLER"])
+            record("Tor stream \(state) reason=\(reason)")
         case "INFO","NOTICE","WARN","ERR":
             let s = line.lowercased()
             if s.contains("proof-of-work") || s.contains("proof of work") || s.contains("equix") || s.contains("hashx") {
