@@ -6,11 +6,11 @@ This isolated build tests the hypothesis that C Tor builds lacking Equi-X suppor
 - Tor.framework pinned to 409.18.1 commit f5f5d972f815373c3d0cfded8493fbf419688e3a, C Tor 0.4.9.18.
 - Builds device arm64 only, using the upstream build functions with --enable-gpl.
 - Links a local Swift package, verifies Equi-X/HashX symbols and checks final executable link map.
-- Sets CompiledProofOfWorkHash=0 to use the supported interpreter on iOS; no browser JIT or additional privileges.
+- Uses the supported HashX interpreter (CompiledProofOfWorkHash=0) and disables the Apple ARM64 HashX code generator at compile time. No browser JIT or additional privileges. A device-target Equi-X executable link probe runs before browser compilation; this is not a device execution test.
 - Uses a distinct app identifier and name. Intended for built-in Tor, not external Orbot.
 - Retains SafeLogging and upstream browser security settings. Set the browser to its safest setting before testing.
 
-Run the build on a macOS Xcode 27 runner with `bash build-util/build-pow-ipa.sh`. Output is an unsigned IPA plus hashes, build evidence and corresponding source archive. Signing is intentionally outside CI. SideInstaller must support signing the IPA and provisioning it for the device. Never enter Apple credentials into GitHub or share them in chat. No guarantee of installation, anonymity or access to any particular service. Device testing (including a known-good onion, authorized PoW test service and leak checks) is required before relying on it. Do not publish a binary until license and corresponding-source obligations are reviewed.
+The automatic pipeline uses macos-26-intel with Xcode 26.6; the Xcode 27 pipeline is manual-only. Native build results and pinned Swift package downloads are cached separately. Run the complete script locally on a compatible Mac with `bash build-util/build-pow-ipa.sh`. Output is an unsigned IPA plus hashes, build evidence and corresponding source archive. Signing is intentionally outside CI. SideInstaller must support signing the IPA and provisioning it for the device. Never enter Apple credentials into GitHub or share them in chat. No guarantee of installation, anonymity or access to any particular service. Device testing (including a known-good onion, authorized PoW test service and leak checks) is required before relying on it. Do not publish a binary until license and corresponding-source obligations are reviewed.
 
 References: https://onionservices.torproject.org/technology/security/pow/ and https://github.com/iCepa/Tor.framework/tree/409.18.1 .
 

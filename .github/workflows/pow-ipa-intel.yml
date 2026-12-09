@@ -54,9 +54,23 @@ jobs:
             vendor/Tor.framework/build
             vendor/Tor.framework/tor.xcframework
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - name: Restore pinned Swift package downloads
+        id: swift-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: pow-derived/SourcePackages
+          key: pow-spm-v1-xcode26.6-${{ hashFiles('OnionBrowser.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
       - name: Build and verify unsigned device IPA
         shell: bash
         run: bash build-util/build-pow-ipa.sh --app
+      - name: Save Swift package downloads for retries
+        if: always() && steps.swift-cache.outcome == 'success' && steps.swift-cache.outputs.cache-hit != 'true' && hashFiles('pow-derived/SourcePackages/workspace-state.json') != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: pow-derived/SourcePackages
+          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
       - name: Upload IPA and source evidence
         if: success()
         uses: actions/upload-artifact@v4

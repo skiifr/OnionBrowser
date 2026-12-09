@@ -54,6 +54,14 @@ s = s[:start] + xz.replace(old, old + " --no-po4a") + s[end:]
 old = 'if [ ! -z "$NO_LZMA" ]; then\n        HEADERS='
 assert s.count(old) == 1
 s = s.replace(old, 'if [ -z "$NO_LZMA" ]; then\n        HEADERS=')
+# Use the existing interpreter-only fallback on Apple ARM64, where the
+# HashX JIT's cache-flush reference is unavailable in the iOS SDK.
+# Apply after the upstream git restore and mmap patch.
+needle = '    git apply "$ROOT/Tor/mmap-cache.patch" >> "$LOG" 2>&1'
+assert s.count(needle) == 1
+s = s.replace(needle, needle + """
+    python3 -c 'from pathlib import Path; p=Path("src/ext/equix/hashx/src/compiler.h"); s=p.read_text(); old="#elif defined(__aarch64__)"; assert s.count(old)==1; p.write_text(s.replace(old, old+" && !defined(__APPLE__)"))' >> "$LOG" 2>&1
+""")
 p.write_text(s)
 # Expose the existing private observer using an explicit Swift name.
 p = vendor / "Sources/TorCore/include/TORController.h"
@@ -141,6 +149,32 @@ xcrun nm -gU "$LIB" > "$OUT/tor-symbols.txt"
 grep -Eq '[[:space:]]_equix_solve$' "$OUT/tor-symbols.txt"
 grep -Eq '[[:space:]]_hashx_exec$' "$OUT/tor-symbols.txt"
 test -d "$VENDOR/tor.xcframework"
+if grep -Eq '[[:space:]]_hashx_compile_a64$' "$OUT/tor-symbols.txt"; then
+  echo "::error::Unexpected ARM64 HashX code generator in interpreter-only build"
+  exit 1
+fi
+# Link a minimal device executable against the archive Xcode will consume.
+# This is a link test only; it does not execute on the runner.
+cat > "$OUT/pow-link-probe.c" <<'C'
+#include "equix.h"
+int main(void) {
+    equix_ctx *ctx = equix_alloc(EQUIX_CTX_SOLVE);
+    if (!ctx) return 1;
+    equix_solutions_buffer solutions;
+    equix_result result = equix_solve(ctx, "link-probe", 10, &solutions);
+    equix_free(ctx);
+    return (int)result;
+}
+C
+xcrun --sdk iphoneos clang -arch arm64 \
+  -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+  -miphoneos-version-min=15.0 \
+  -I "$VENDOR/build/tor/src/ext/equix/include" \
+  "$OUT/pow-link-probe.c" "$VENDOR/build/iphoneos/tor.a" \
+  -lz -lresolv -framework Security -framework CoreFoundation \
+  -o "$OUT/pow-link-probe" 2>&1 | tee "$OUT/pow-link-probe.log"
+xcrun lipo "$OUT/pow-link-probe" -verify_arch arm64
+echo "Native iOS Equi-X link probe passed"
 shasum -a 256 "$LIB" > "$OUT/tor-sha256.txt"
 # Confirm cached sources are available for the corresponding-source archive.
 for d in "$VENDOR"/build/{tor,xz,openssl,libevent}; do git -C "$d" rev-parse --verify HEAD; done
