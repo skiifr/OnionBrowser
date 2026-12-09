@@ -1,11 +1,6 @@
 name: Onion PoW Lab device IPA
+# Manual fallback only; Intel pipeline is the sole automatic IPA build.
 on:
-  push:
-    branches: ['3.X']
-    paths:
-      - 'build-util/build-pow-ipa.sh'
-      - 'OnionBrowser/**'
-      - '.github/workflows/pow-ipa.yml'
   workflow_dispatch:
 permissions:
   contents: read
