@@ -310,11 +310,8 @@ class Tab: UIView {
 	}
 
 	func load(_ request: URLRequest?) {
-		Task {
-			await MainActor.run {
-				webView?.stopLoading()
-			}
-		}
+		guard !closing else { return }
+		webView?.stopLoading()
 
 		reset(request?.url)
 
@@ -340,21 +337,10 @@ class Tab: UIView {
 			self.url = url
 		}
 
-		Task {
-			await MainActor.run {
-				var userAgent = HostSettings.for(request.url?.host).userAgent
-
-				if userAgent.isEmpty {
-					userAgent = Self.defaultUserAgent
-				}
-
-				if !userAgent.isEmpty {
-					webView?.customUserAgent = userAgent
-				}
-
-				webView?.load(request)
-			}
-		}
+		var userAgent = HostSettings.for(request.url?.host).userAgent
+		if userAgent.isEmpty { userAgent = Self.defaultUserAgent }
+		webView?.customUserAgent = userAgent.isEmpty ? nil : userAgent
+		webView?.load(request)
 	}
 
 	@objc

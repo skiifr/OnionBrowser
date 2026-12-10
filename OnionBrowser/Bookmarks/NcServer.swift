@@ -144,7 +144,9 @@ class NcServer {
 	}
 
 	private class func call<T: Codable>(_ request: URLRequest) async throws -> [T]? {
-		let response: NcResponse<T>? = try await TorManager.shared.session().api(for: request)
+		let session = try TorManager.shared.session()
+		defer { session.invalidateAndCancel() }
+		let response: NcResponse<T>? = try await session.api(for: request)
 
 		guard response?.status == "success" else {
 			throw ApiError.notSuccess(status: response?.status)

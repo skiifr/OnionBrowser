@@ -69,7 +69,40 @@ class TorManager {
 		return .starting
 	}
 
-	private(set) var torSocks5: Network.NWEndpoint? = nil
+	private let proxyLock = NSLock()
+	private var proxyEndpoint: Network.NWEndpoint?
+	private final class WeakSession {
+		weak var value: URLSession?
+		init(_ value: URLSession) { self.value = value }
+	}
+	private var nativeSessions: [WeakSession] = []
+
+	var torSocks5: NWEndpoint? {
+		proxyLock.lock(); defer { proxyLock.unlock() }
+		return proxyEndpoint
+	}
+
+	private func publishEndpoint(_ endpoint: NWEndpoint) {
+		proxyLock.lock(); defer { proxyLock.unlock() }
+		proxyEndpoint = endpoint
+	}
+
+	private func retireEndpoint() {
+		proxyLock.lock()
+		proxyEndpoint = nil
+		let sessions = nativeSessions.compactMap { $0.value }
+		nativeSessions.removeAll()
+		proxyLock.unlock()
+		for session in sessions { session.invalidateAndCancel() }
+	}
+
+	private var lifecycleGeneration: UInt64 = 0
+
+	@MainActor
+	private func checkGeneration(_ generation: UInt64) throws {
+		guard lifecycleGeneration == generation else { throw CancellationError() }
+		try Task.checkCancellation()
+	}
 
 	private var torThread: Thread?
 
@@ -144,6 +177,9 @@ class TorManager {
 
 	private init() {
 		IpSupport.shared.start({ [weak self] status in
+#if POW_LAB
+			Task { @MainActor [weak self] in self?.ipStatus = status }
+#else
 			self?.ipStatus = status
 
 			if (self?.torRunning ?? false) && (self?.torController?.isConnected ?? false) {
@@ -156,9 +192,11 @@ class TorManager {
 					self?.torController?.resetConnection()
 				}
 			}
+#endif
 		})
 	}
 
+	@MainActor
 	func start(_ transport: Transport,
 			   _ progressCallback: @escaping (_ progress: Int?, _ summary: String?) -> Void) async throws
 	{
@@ -167,6 +205,7 @@ class TorManager {
 #endif
 		let waiter = try beginBootstrap()
 		defer { endBootstrap(waiter) }
+		let generation = lifecycleGeneration
 		self.transport = transport
 
 		if !torRunning {
@@ -188,6 +227,7 @@ class TorManager {
 
 		do {
 			try await Task.sleep(nanoseconds: UInt64(0.65 * Double(NSEC_PER_SEC)))
+			try checkGeneration(generation)
 
 			if torController == nil, let url = torConf?.controlPortFile {
 				torController = TorController(controlPortFile: url)
@@ -204,6 +244,7 @@ class TorManager {
 
 				// Why did this become unstable?
 				for _ in 0 ..< 3 {
+					try checkGeneration(generation)
 					do {
 						err = nil
 						try torController.connect()
@@ -226,6 +267,7 @@ class TorManager {
 
 			// Why did this become unstable?
 			for _ in 0 ..< 3 {
+				try checkGeneration(generation)
 				cookie = torConf?.cookie
 
 				if cookie != nil {
@@ -241,7 +283,9 @@ class TorManager {
 				throw Errors.cookieUnreadable
 			}
 
+			try checkGeneration(generation)
 			try await torController.authenticate(with: cookie)
+			try checkGeneration(generation)
 
 			torController.removeObserver(progressObs)
 			progressObs = torController.addObserver(forStatusEvents: {
@@ -288,7 +332,7 @@ class TorManager {
 			} onCancel: {
 				waiter.finish(.failure(CancellationError()))
 			}
-			try Task.checkCancellation()
+			try checkGeneration(generation)
 			guard self.torController === torController else { throw CancellationError() }
 
 			torController.removeObserver(establishedObs)
@@ -297,6 +341,7 @@ class TorManager {
 			progressObs = nil
 
 			let response = await torController.info(forKeys: ["net/listeners/socks"])
+			try checkGeneration(generation)
 
 			guard let parts = response.first?.split(separator: ":"),
 				  let host = parts.first,
@@ -308,17 +353,18 @@ class TorManager {
 			}
 
 			guard self.torController === torController, host == .loopback, port.rawValue != 0 else { throw Errors.noSocksAddr }
-			torSocks5 = .hostPort(host: NWEndpoint.Host.ipv4(host), port: port)
+			publishEndpoint(.hostPort(host: NWEndpoint.Host.ipv4(host), port: port))
 			PoWDiagnostics.shared.record("Tor SOCKS listener ready")
 			setDiagnosticEvents(PoWDiagnostics.shared.enabled)
 		}
 		catch {
-			stop()
+			if lifecycleGeneration == generation { stop() }
 
 			throw error
 		}
 	}
 
+	@MainActor
 	func updateConfig(_ transport: Transport) async throws {
 		self.transport = transport
 
@@ -347,20 +393,17 @@ class TorManager {
 		}
 	}
 
+	@MainActor
 	func stop() {
+		lifecycleGeneration &+= 1
 		cancelBootstrap()
 		torController?.removeObserver(diagnosticObs)
 		diagnosticObs = nil
 		diagnosticAdded.removeAll()
 		PoWDiagnostics.shared.record("Tor stopped")
-		torSocks5 = nil
+		retireEndpoint()
 #if POW_LAB
-		// Retire visible WebViews before relinquishing the old local listener.
-		Thread.performOnMain {
-			MainActor.assumeIsolated {
-				AppDelegate.shared?.allOpenTabs.forEach { $0.invalidateTorConnection() }
-			}
-		}
+		AppDelegate.shared?.allOpenTabs.forEach { $0.invalidateTorConnection() }
 #endif
 
 		torController?.removeObserver(self.establishedObs)
@@ -426,7 +469,7 @@ class TorManager {
 	func session(
 		_ cookies: [HTTPCookie]? = nil, for url: URL? = nil,
 		delegate: URLSessionDelegate? = nil, timeout: TimeInterval? = nil
-	) -> URLSession
+	) throws -> URLSession
 	{
 		let conf = URLSessionConfiguration.ephemeral
 		conf.waitsForConnectivity = true
@@ -441,16 +484,25 @@ class TorManager {
 			conf.httpCookieStorage?.setCookies(cookies, for: url, mainDocumentURL: nil)
 		}
 
-		if #available(iOS 17.0, *), Settings.useBuiltInTor == true {
-			// There should be a started Tor and the correct proxy configuration available.
-			// If not, use an invalid one to make the request fail and not leak.
-			let proxy = torSocks5 ?? NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+#if POW_LAB
+		guard #available(iOS 27.0, *) else { throw Errors.unsupportedOS }
+		guard status == .started else { throw Errors.noSocksAddr }
+#endif
+		proxyLock.lock()
+		defer { proxyLock.unlock() }
+		if Settings.useBuiltInTor == true {
+			guard #available(iOS 17.0, *), let proxy = proxyEndpoint else { throw Errors.noSocksAddr }
 			var configuration = ProxyConfiguration(socksv5Proxy: proxy)
 			configuration.allowFailover = false
 			conf.proxyConfigurations = [configuration]
 		}
-
-		return .init(configuration: conf, delegate: delegate, delegateQueue: .main)
+#if POW_LAB
+		else { throw Errors.noSocksAddr }
+#endif
+		let session = URLSession(configuration: conf, delegate: delegate, delegateQueue: .main)
+		nativeSessions.removeAll { $0.value == nil }
+		nativeSessions.append(WeakSession(session))
+		return session
 	}
 
 

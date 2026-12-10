@@ -36,7 +36,6 @@ class LiveSearchViewController: UITableViewController {
 		return button
 	}()
 
-	private lazy var session: URLSession = TorManager.shared.session()
 
 
 	// MARK: UITableViewDataSource
@@ -115,6 +114,9 @@ class LiveSearchViewController: UITableViewController {
 	}
 
 	func update(_ query: String?, tab: Tab?) {
+#if POW_LAB
+		return // No native autocomplete requests in the hardened build.
+#endif
 		let query = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
 		if query.isEmpty
@@ -133,6 +135,8 @@ class LiveSearchViewController: UITableViewController {
 			let response: URLResponse
 
 			do {
+				let session = try TorManager.shared.session()
+				defer { session.invalidateAndCancel() }
 				(data, response) = try await session.data(for: request)
 			}
 			catch {

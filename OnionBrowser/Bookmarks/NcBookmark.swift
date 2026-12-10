@@ -190,7 +190,8 @@ class NcBookmark: Codable, Equatable, CustomStringConvertible {
 #if POW_LAB
         return nil
 #else
-		FavIcon.downloadSession = TorManager.shared.session(timeout: 15)
+		guard let session = try? TorManager.shared.session(timeout: 15) else { return nil }
+		FavIcon.downloadSession = session
 
 		return await withCheckedContinuation { continuation in
 			do {

@@ -55,6 +55,7 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 	}()
 
 	private var task: URLSessionDownloadTask?
+	private var finished = false
 
 
 	override var activityType: UIActivity.ActivityType? {
@@ -90,18 +91,23 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 		guard let url = url,
 			  let webView = tab?.webView
 		else {
-			return activityDidFinish(false)
+			return finishOnce(false)
 		}
 
 		hud.show(animated: true)
 
-		webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-			let session = TorManager.shared.session(cookies, for: url, delegate: self)
-
-			self.task = session.downloadTask(with: URLRequest(url: url))
-			self.task?.resume()
-
-			session.finishTasksAndInvalidate()
+		webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+			guard let self, !self.finished else { return }
+			guard webView === self.tab?.webView else { self.finishOnce(false); return }
+			do {
+				let session = try TorManager.shared.session(cookies, for: url, delegate: self)
+				self.task = session.downloadTask(with: URLRequest(url: url))
+				self.task?.resume()
+				session.finishTasksAndInvalidate()
+			} catch {
+				self.showError(error)
+				self.finishOnce(false)
+			}
 		}
 	}
 
@@ -120,16 +126,16 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 	}
 
 	func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-		showError(error)
-
-		activityDidFinish(false)
+		guard !finished else { return }
+		if let error { showError(error) }
+		finishOnce(false)
 	}
 
 
 	// MARK: URLSessionDownloadDelegate
 
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-		guard let response = downloadTask.response as? HTTPURLResponse,
+		guard !finished, OrbotManager.shared.allowRequests(), let response = downloadTask.response as? HTTPURLResponse,
 			  response.statusCode >= 200 && response.statusCode < 300,
 			  let filename = response.suggestedFilename,
 			  let destination = DownloadHelper.getDirectory()?.appendingPathComponent(filename),
@@ -138,7 +144,7 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 		else {
 			showError(nil)
 
-			return activityDidFinish(false)
+			return finishOnce(false)
 		}
 
 		do {
@@ -147,7 +153,7 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 		catch {
 			showError(error)
 
-			return activityDidFinish(false)
+			return finishOnce(false)
 		}
 
 		tab?.downloadedFile = destination
@@ -156,14 +162,15 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 
 		vc.action(actionBt)
 
-		activityDidFinish(true)
+		finishOnce(true)
 	}
 
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
 					didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
 					totalBytesExpectedToWrite: Int64)
 	{
-		hud.progress = Float(totalBytesExpectedToWrite) / Float(totalBytesWritten)
+		guard !finished, totalBytesExpectedToWrite > 0 else { return }
+		hud.progress = min(1, Float(totalBytesWritten) / Float(totalBytesExpectedToWrite))
 	}
 
 
@@ -172,6 +179,14 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 	@objc
 	private func cancel() {
 		task?.cancel()
+		hud.hide(animated: true)
+		finishOnce(false)
+	}
+
+	private func finishOnce(_ success: Bool) {
+		guard !finished else { return }
+		finished = true
+		activityDidFinish(success)
 	}
 
 	private func isGood(_ value: Any?) -> Bool {

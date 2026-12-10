@@ -165,9 +165,18 @@ class CircuitViewController: UIViewController, UIPopoverPresentationControllerDe
 	}
 
 	func save() {
+#if POW_LAB
+		Task { @MainActor in
+			let scene = view.sceneDelegate
+			TorManager.shared.stop()
+			dismiss(animated: false)
+			await scene?.show(await OrbotManager.shared.checkStatus())
+		}
+#else
 		Task {
 			try? await TorManager.shared.updateConfig(Settings.transport)
 		}
+#endif
 	}
 
 
