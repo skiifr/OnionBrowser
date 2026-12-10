@@ -1,5 +1,6 @@
 name: Onion PoW Lab device IPA
 # Explicit review-branch workflow-file change triggers the requested test build.
+# Retry 2: qualify Network.NWEndpoint after the first SDK typecheck.
 # Ordinary source pushes cannot start IPA builds.
 on:
   workflow_dispatch:

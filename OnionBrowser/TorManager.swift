@@ -77,12 +77,12 @@ class TorManager {
 	}
 	private var nativeSessions: [WeakSession] = []
 
-	var torSocks5: NWEndpoint? {
+	var torSocks5: Network.NWEndpoint? {
 		proxyLock.lock(); defer { proxyLock.unlock() }
 		return proxyEndpoint
 	}
 
-	private func publishEndpoint(_ endpoint: NWEndpoint) {
+	private func publishEndpoint(_ endpoint: Network.NWEndpoint) {
 		proxyLock.lock(); defer { proxyLock.unlock() }
 		proxyEndpoint = endpoint
 	}
@@ -354,13 +354,13 @@ class TorManager {
 				  let host = parts.first,
 				  let host = IPv4Address(String(host)),
 				  let port = parts.last,
-				  let port = NWEndpoint.Port(String(port))
+				  let port = Network.NWEndpoint.Port(String(port))
 			else {
 				throw Errors.noSocksAddr
 			}
 
 			guard self.torController === torController, host == .loopback, port.rawValue != 0 else { throw Errors.noSocksAddr }
-			publishEndpoint(.hostPort(host: NWEndpoint.Host.ipv4(host), port: port))
+			publishEndpoint(.hostPort(host: Network.NWEndpoint.Host.ipv4(host), port: port))
 			PoWDiagnostics.shared.record("Tor SOCKS listener ready")
 			setDiagnosticEvents(PoWDiagnostics.shared.enabled)
 		}

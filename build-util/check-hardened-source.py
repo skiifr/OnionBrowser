@@ -5,6 +5,7 @@ import pathlib, plistlib, re, subprocess, tempfile
 root = pathlib.Path(__file__).resolve().parents[1]
 manager = (root / "OnionBrowser/TorManager.swift").read_text()
 assert "port: .any" not in manager, "Placeholder SOCKS endpoint"
+assert not re.search(r"(?<![\w.])NWEndpoint\b", manager), "Network.NWEndpoint must be qualified when importing NetworkExtension"
 assert "configuration.allowFailover = false" in manager
 assert "guard #available(iOS 27.0, *)" in manager
 assert "waiter.finish(.failure(Errors.bootstrapTimeout))" in manager
