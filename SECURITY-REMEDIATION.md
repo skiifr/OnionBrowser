@@ -17,3 +17,7 @@ Native session creation now throws on unavailable built-in Tor instead of using 
 ## Follow-up source review
 
 Corrected conditional-compilation syntax in native-session guard. Bootstrap observer cleanup occurs on the lifecycle owner, stale progress callbacks are dropped, and the already-established circuit state is queried. TLS downgrade prompts cannot approve deprecated TLS in the hardened variant, HTTP authentication uses nonpersistent credentials without global credential storage, and the legacy external Orbot authentication dialog is compiled out. Old WebView completion/error callbacks are ignored. Native download session remains cancellable until completion. Legacy UIKit restoration disabled. No full Swift SDK typecheck or device validation yet.
+
+## Source preflight
+
+`python3 build-util/check-hardened-source.py` runs Linux Swift parsing in both flavors, shell/plist checks, and extracts the exact BootstrapWaiter from TorManager.swift for 1,500 standalone success/cancellation/race cases. It is deliberately not an Apple SDK typecheck or IPA build. A dedicated branch-only Ubuntu workflow runs these checks without credentials or artifacts. A local standalone transcription of the gate passed 1,500 cases; the repository workflow must independently confirm the exact current source.

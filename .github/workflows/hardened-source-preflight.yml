@@ -1,0 +1,27 @@
+name: Hardened source-only preflight
+on:
+  push:
+    branches: [privacy-stability-review]
+    paths:
+      - 'OnionBrowser/**'
+      - 'Resources/Info.plist'
+      - 'build-util/**'
+      - '.github/workflows/hardened-source-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hardened-source-preflight
+  cancel-in-progress: true
+jobs:
+  source-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify source only
+        run: |
+          swiftc --version
+          python3 build-util/check-hardened-source.py
