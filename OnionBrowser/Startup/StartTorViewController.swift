@@ -75,9 +75,16 @@ class StartTorViewController: UIViewController, BridgesConfDelegate {
 	}
 
 	func save() {
+#if POW_LAB
+		// Changing bridges cancels the current attempt. Retry starts a fresh Tor process.
+		TorManager.shared.stop()
+		activityIndicator.isHidden = true
+		retryBt.isHidden = false
+#else
 		Task {
 			try? await TorManager.shared.updateConfig(Settings.transport)
 		}
+#endif
 	}
 
 

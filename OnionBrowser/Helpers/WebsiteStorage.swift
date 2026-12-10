@@ -26,7 +26,16 @@ class WebsiteStorage {
 	}()
 
 
-	private let store = WKWebsiteDataStore.default()
+#if POW_LAB
+	let store = WKWebsiteDataStore.nonPersistent()
+#else
+	let store = WKWebsiteDataStore.default()
+#endif
+
+	@MainActor
+	func purgeLegacyPersistentStore() async {
+		await WKWebsiteDataStore.default().removeData(ofTypes: Self.allTypes, modifiedSince: .distantPast)
+	}
 
 	private lazy var localizations: [String: String] = {
 		[

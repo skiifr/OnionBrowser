@@ -24,6 +24,9 @@ class BaseNavigationDelegate {
 			return nil
 		}
 
+#if POW_LAB
+		guard #available(iOS 27.0, *), TorManager.shared.status == .started, TorManager.shared.torSocks5 != nil else { return nil }
+#endif
 		if Settings.useBuiltInTor ?? false, #available(iOS 17.0, *) {
 			guard !webView.configuration.websiteDataStore.proxyConfigurations.isEmpty else {
 				return nil

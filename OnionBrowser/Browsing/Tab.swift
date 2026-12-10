@@ -481,6 +481,14 @@ class Tab: UIView {
 		snapshot = nil
 	}
 
+	// Called synchronously on main before Tor releases its old SOCKS listener.
+	func invalidateTorConnection() {
+		cancelDownload()
+		destructWebView()
+		_conf = nil
+		needsRefresh = true
+	}
+
 	func reinitWebView() {
 		destructWebView()
 		setup()
@@ -492,9 +500,15 @@ class Tab: UIView {
 	// MARK: Private Methods
 
 	private func setup() {
+#if POW_LAB
+		guard #available(iOS 27.0, *), TorManager.shared.status == .started, TorManager.shared.torSocks5 != nil else { return }
+		conf.websiteDataStore = WebsiteStorage.shared.store
+#endif
 		if #available(iOS 17.0, *), Settings.useBuiltInTor == true {
 			if let proxy = TorManager.shared.torSocks5 {
-				conf.websiteDataStore.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: proxy)]
+				var configuration = ProxyConfiguration(socksv5Proxy: proxy)
+				configuration.allowFailover = false
+				conf.websiteDataStore.proxyConfigurations = [configuration]
 			}
 			else {
 				// Delay setup until we have Tor available and somebody tells us.

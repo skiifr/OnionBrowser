@@ -20,6 +20,7 @@ extension Tab: WKNavigationDelegate {
 				 preferences: WKWebpagePreferences,
 				 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void)
 	{
+		guard webView === self.webView else { return decisionHandler(.cancel, preferences) }
 		guard let result = BaseNavigationDelegate.webView(webView, decidePolicyFor: navigationAction, preferences: preferences)
 		else {
 			return decisionHandler(.cancel, preferences)
@@ -87,6 +88,7 @@ extension Tab: WKNavigationDelegate {
 	func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
 				 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void)
 	{
+		guard webView === self.webView, OrbotManager.shared.allowRequests() else { return decisionHandler(.cancel) }
         let url = webView.url
         if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse {
             PoWDiagnostics.shared.record("Web main-frame HTTP status=\(response.statusCode)")

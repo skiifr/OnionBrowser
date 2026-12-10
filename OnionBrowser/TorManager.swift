@@ -25,6 +25,9 @@ class TorManager {
 		case cookieUnreadable
 		case noSocksAddr
 		case smartConnectFailed
+		case bootstrapTimeout
+		case bootstrapInProgress
+		case unsupportedOS
 
 		var errorDescription: String? {
 			switch self {
@@ -40,6 +43,12 @@ class TorManager {
 
 			case .smartConnectFailed:
 				return "Smart Connect failed"
+			case .bootstrapTimeout:
+				return "Tor bootstrap timed out"
+			case .bootstrapInProgress:
+				return "Tor bootstrap already in progress"
+			case .unsupportedOS:
+				return "This build requires iOS 27 or later"
 			}
 		}
 	}
@@ -76,6 +85,57 @@ class TorManager {
 
 	private var ipStatus = IpSupport.Status.unavailable
 
+	// Exactly one result owns the continuation, even if completion precedes installation.
+	private final class BootstrapWaiter: @unchecked Sendable {
+		private let lock = NSLock()
+		private var result: Result<Void, Error>?
+		private var continuation: CheckedContinuation<Void, Error>?
+
+		func install(_ c: CheckedContinuation<Void, Error>) {
+			lock.lock()
+			if let result {
+				lock.unlock()
+				c.resume(with: result)
+			} else {
+				continuation = c
+				lock.unlock()
+			}
+		}
+
+		func finish(_ value: Result<Void, Error>) {
+			lock.lock()
+			guard result == nil else { lock.unlock(); return }
+			result = value
+			let c = continuation
+			continuation = nil
+			lock.unlock()
+			c?.resume(with: value)
+		}
+	}
+
+	private let bootstrapLock = NSLock()
+	private var pendingBootstrap: BootstrapWaiter?
+
+	private func beginBootstrap() throws -> BootstrapWaiter {
+		bootstrapLock.lock(); defer { bootstrapLock.unlock() }
+		guard pendingBootstrap == nil else { throw Errors.bootstrapInProgress }
+		let waiter = BootstrapWaiter()
+		pendingBootstrap = waiter
+		return waiter
+	}
+
+	private func endBootstrap(_ waiter: BootstrapWaiter) {
+		bootstrapLock.lock(); defer { bootstrapLock.unlock() }
+		if pendingBootstrap === waiter { pendingBootstrap = nil }
+	}
+
+	private func cancelBootstrap() {
+		bootstrapLock.lock()
+		let waiter = pendingBootstrap
+		bootstrapLock.unlock()
+		waiter?.finish(.failure(CancellationError()))
+	}
+
 	private var progressObs: Any?
 	private var establishedObs: Any?
 	private var diagnosticObs: Any?
@@ -102,6 +162,11 @@ class TorManager {
 	func start(_ transport: Transport,
 			   _ progressCallback: @escaping (_ progress: Int?, _ summary: String?) -> Void) async throws
 	{
+#if POW_LAB
+		guard #available(iOS 27.0, *) else { throw Errors.unsupportedOS }
+#endif
+		let waiter = try beginBootstrap()
+		defer { endBootstrap(waiter) }
 		self.transport = transport
 
 		if !torRunning {
@@ -206,15 +271,25 @@ class TorManager {
 			})
 
 			torController.removeObserver(establishedObs)
-			try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-				establishedObs = torController.addObserver(forCircuitEstablished: { established in
-					guard established else {
-						return
-					}
-
-					continuation.resume(returning: ())
-				})
+			let timeout = Task {
+				do {
+					try await Task.sleep(nanoseconds: 120_000_000_000)
+					waiter.finish(.failure(Errors.bootstrapTimeout))
+				} catch { }
 			}
+			defer { timeout.cancel() }
+			try await withTaskCancellationHandler {
+				try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+					waiter.install(continuation)
+					establishedObs = torController.addObserver(forCircuitEstablished: { established in
+						if established { waiter.finish(.success(())) }
+					})
+				}
+			} onCancel: {
+				waiter.finish(.failure(CancellationError()))
+			}
+			try Task.checkCancellation()
+			guard self.torController === torController else { throw CancellationError() }
 
 			torController.removeObserver(establishedObs)
 			establishedObs = nil
@@ -232,6 +307,7 @@ class TorManager {
 				throw Errors.noSocksAddr
 			}
 
+			guard self.torController === torController, host == .loopback, port.rawValue != 0 else { throw Errors.noSocksAddr }
 			torSocks5 = .hostPort(host: NWEndpoint.Host.ipv4(host), port: port)
 			PoWDiagnostics.shared.record("Tor SOCKS listener ready")
 			setDiagnosticEvents(PoWDiagnostics.shared.enabled)
@@ -250,7 +326,7 @@ class TorManager {
 			try startTransport()
 		}
 		catch {
-			return log("error=\(error)")
+			throw error
 		}
 
 		guard let torController = torController else {
@@ -260,27 +336,37 @@ class TorManager {
 		let resetKeys = ["UseBridges", "ClientTransportPlugin", "Bridge",
 						 "EntryNodes", "ExitNodes", "ExcludeNodes", "StrictNodes"]
 
-		for key in resetKeys {
-			do {
+		do {
+			for key in resetKeys {
 				try await torController.resetConf(forKey: key)
 			}
-			catch {
-				log("error=\(error)")
-			}
+			try await torController.setConfs(transportConf(Transport.asConf))
+		} catch {
+			stop()
+			throw error
 		}
-
-		try await torController.setConfs(transportConf(Transport.asConf))
 	}
 
 	func stop() {
+		cancelBootstrap()
 		torController?.removeObserver(diagnosticObs)
 		diagnosticObs = nil
 		diagnosticAdded.removeAll()
 		PoWDiagnostics.shared.record("Tor stopped")
 		torSocks5 = nil
+#if POW_LAB
+		// Retire visible WebViews before relinquishing the old local listener.
+		Thread.performOnMain {
+			MainActor.assumeIsolated {
+				AppDelegate.shared?.allOpenTabs.forEach { $0.invalidateTorConnection() }
+			}
+		}
+#endif
 
 		torController?.removeObserver(self.establishedObs)
 		torController?.removeObserver(self.progressObs)
+		establishedObs = nil
+		progressObs = nil
 
 		torController?.disconnect()
 		torController = nil
@@ -359,7 +445,9 @@ class TorManager {
 			// There should be a started Tor and the correct proxy configuration available.
 			// If not, use an invalid one to make the request fail and not leak.
 			let proxy = torSocks5 ?? NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
-			conf.proxyConfigurations.append(.init(socksv5Proxy: proxy))
+			var configuration = ProxyConfiguration(socksv5Proxy: proxy)
+			configuration.allowFailover = false
+			conf.proxyConfigurations = [configuration]
 		}
 
 		return .init(configuration: conf, delegate: delegate, delegateQueue: .main)

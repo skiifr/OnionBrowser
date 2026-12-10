@@ -78,7 +78,7 @@ class OrbotManager : NSObject, OrbotStatusChangeListener {
 	func checkStatus() async -> UIViewController? {
 #if POW_LAB
         if !Settings.didWelcome { return WelcomeViewController() }
-        if #available(iOS 17.0, *) {
+        if #available(iOS 27.0, *) {
             return TorManager.shared.status == .started ? nil : StartTorViewController()
         }
         return InstallViewController()
@@ -170,7 +170,7 @@ class OrbotManager : NSObject, OrbotStatusChangeListener {
 
 	func allowRequests() -> Bool {
 #if POW_LAB
-        if #available(iOS 17.0, *) { return TorManager.shared.status == .started }
+        if #available(iOS 27.0, *) { return TorManager.shared.status == .started }
         return false
 #else
 		if Settings.useBuiltInTor == true, #available(iOS 17.0, *) {

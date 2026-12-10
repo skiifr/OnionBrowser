@@ -58,7 +58,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 #if POW_LAB
 		Settings.openTabs = nil
-		WebsiteStorage.shared.cleanup()
+		// Legacy persistent data is purged before displaying the browser in show().
 #else
 		if Settings.tabSecurity == .alwaysRemember
 			|| (
@@ -235,6 +235,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			viewController?.restorationIdentifier = String(describing: type(of: viewController))
 		}
 
+#if POW_LAB
+		if viewController is BrowsingViewController {
+			await WebsiteStorage.shared.purgeLegacyPersistentStore()
+		}
+#endif
 		window?.rootViewController = viewController
 		window?.makeKeyAndVisible()
 
