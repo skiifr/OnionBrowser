@@ -6,6 +6,8 @@ cd "$ROOT"
 test "$(uname -s)" = Darwin
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
+sdk_major="$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)"
+[[ "$sdk_major" =~ ^[0-9]+$ ]] && (( sdk_major >= 27 )) || { echo "iOS 27 SDK required" >&2; exit 1; }
 OUT="$ROOT/pow-output"
 VENDOR="$ROOT/vendor/Tor.framework"
 mkdir -p "$OUT" "$ROOT/vendor"
@@ -121,7 +123,10 @@ fi
 if [[ "$MODE" == --prepare ]]; then exit 0; fi
 
 if [[ "$MODE" == all || "$MODE" == --native ]]; then
-if [[ "${POW_NATIVE_CACHE_HIT:-false}" != true ]]; then
+if [[ "${POW_NATIVE_CACHE_HIT:-false}" == true ]]; then
+  echo "Native cache reuse is disabled for the security-validation build" >&2
+  exit 1
+fi
 for formula in automake autoconf libtool gettext; do
   brew list --versions "$formula" >/dev/null 2>&1 || brew install "$formula"
 done
@@ -136,9 +141,6 @@ if ! bash "$VENDOR/build-xcframework.sh" -cd 2>&1 | tee "$OUT/tor-build.log"; th
     echo "::endgroup::"
   done
   exit 1
-fi
-else
-  echo "Reusing cached native ARM64 Tor build; verifying architecture and PoW symbols again."
 fi
 
 LIB="$VENDOR/build/iphoneos/libtor-arm64/lib/libtor.a"

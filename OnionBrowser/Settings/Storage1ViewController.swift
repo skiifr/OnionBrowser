@@ -143,18 +143,15 @@ class Storage1ViewController: SearchableTableViewController {
 			guard visible.indices.contains(indexPath.row) else { return }
 			let host = visible[indexPath.row]
 
-			WebsiteStorage.shared.remove(for: host, ignoreWhitelist: true)
-
-			if isFiltering {
-				filtered.remove(at: indexPath.row)
-
-				hosts.removeAll { $0 == host }
+			Task { @MainActor [weak self] in
+				guard let self else { return }
+				await WebsiteStorage.shared.removeAndWait(for: host, ignoreWhitelist: true)
+				self.hosts = await WebsiteStorage.shared.hosts()
+				if let text = self.searchText {
+					self.filtered = self.hosts.filter { $0.contains(text) }
+				} else { self.filtered.removeAll() }
+				self.tableView.reloadData()
 			}
-			else {
-				hosts.remove(at: indexPath.row)
-			}
-
-			tableView.reloadSections(IndexSet(integer: indexPath.section), with: .automatic)
         }
     }
 
@@ -179,11 +176,15 @@ class Storage1ViewController: SearchableTableViewController {
 		}
 		// The remove-all cell
 		else if indexPath.section > 0 {
-			WebsiteStorage.shared.cleanup()
-
-			hosts.removeAll()
-
-			tableView.reloadSections(IndexSet(integer: 0), with: .automatic)
+			Task { @MainActor [weak self] in
+				guard let self else { return }
+				await WebsiteStorage.shared.cleanupAndWait()
+				self.hosts = await WebsiteStorage.shared.hosts()
+				if let text = self.searchText {
+					self.filtered = self.hosts.filter { $0.contains(text) }
+				} else { self.filtered.removeAll() }
+				self.tableView.reloadData()
+			}
 		}
 
 		tableView.deselectRow(at: indexPath, animated: true)

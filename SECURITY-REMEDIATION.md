@@ -25,3 +25,7 @@ Corrected conditional-compilation syntax in native-session guard. Bootstrap obse
 ## Download lifetime pass
 
 WebKit downloads now retain and cancel the exact WKDownload, reject stale callbacks, and allocate unique sanitized destination folders. Native download destination uses the same helper. QuickLook teardown detaches delegates and avoids forced unwraps; user-requested sharing supplies local title metadata only. Real-device testing remains necessary; cancellation does not prove OS egress isolation.
+
+## Storage and build integrity pass
+
+Storage deletion has awaited operations. Storage settings and clear-data shortcut wait for WebKit completion before reporting results. The hardened remove-all operation includes every website data type regardless of cookie whitelist. Synchronous lifecycle wrappers still schedule asynchronous deletion; the app cannot guarantee termination cleanup, and pages can repopulate storage during an operation. Session rotation remains pending. Native and Swift build cache reuse removed from the Intel workflow; script rejects native cache-hit flag, requires iOS 27 SDK before any dependency build. Fresh dependency builds still require independent revision and provenance validation. No IPA generated.

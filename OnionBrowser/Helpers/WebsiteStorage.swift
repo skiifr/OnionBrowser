@@ -60,48 +60,37 @@ class WebsiteStorage {
 	 Remove all cookies and website data for domains which are not whitelisted.
 	 */
 	func cleanup() {
-		store.httpCookieStore.getAllCookies { cookies in
-			for cookie in cookies {
-				if !self.isWhitelisted(cookie.domain) {
-					self.store.httpCookieStore.delete(cookie)
-				}
-			}
-		}
-
-		store.fetchDataRecords(ofTypes: Self.allTypes) { records in
-			let toRemove = records.filter { record in
-				!self.isWhitelisted(record.displayName)
-			}
-
-			self.store.removeData(ofTypes: Self.allTypes, for: toRemove) {
-				// Ignore.
-			}
-		}
+		Task { @MainActor in await cleanupAndWait() }
 	}
 
-	/**
-	 Remove all cookies and website data for a given domain.
+	@MainActor
+	func cleanupAndWait() async {
+#if POW_LAB
+		await store.removeData(ofTypes: Self.allTypes, modifiedSince: .distantPast)
+#else
+		for cookie in await store.httpCookieStore.allCookies() where !isWhitelisted(cookie.domain) {
+			await store.httpCookieStore.deleteCookie(cookie)
+		}
+		let records = await store.dataRecords(ofTypes: Self.allTypes)
+		await store.removeData(ofTypes: Self.allTypes, for: records.filter { !isWhitelisted($0.displayName) })
+#endif
+	}
 
-	 - parameter ignoreWhitelist: Remove, regardless, if the domain is whitelisted.
-	 */
 	func remove(for host: String, ignoreWhitelist: Bool = false) {
-		store.httpCookieStore.getAllCookies { cookies in
-			for cookie in cookies {
-				if self.isEqual(cookie.domain, host) && (ignoreWhitelist || !self.isWhitelisted(cookie.domain)) {
-					self.store.httpCookieStore.delete(cookie)
-				}
-			}
-		}
+		Task { @MainActor in await removeAndWait(for: host, ignoreWhitelist: ignoreWhitelist) }
+	}
 
-		store.fetchDataRecords(ofTypes: Self.allTypes) { records in
-			let toRemove = records.filter { record in
-				self.isEqual(record.displayName, host) && (ignoreWhitelist || !self.isWhitelisted(record.displayName))
-			}
-
-			self.store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: toRemove) {
-				// Ignore.
-			}
+	@MainActor
+	func removeAndWait(for host: String, ignoreWhitelist: Bool = false) async {
+		for cookie in await store.httpCookieStore.allCookies() where
+			isEqual(cookie.domain, host) && (ignoreWhitelist || !isWhitelisted(cookie.domain)) {
+			await store.httpCookieStore.deleteCookie(cookie)
 		}
+		let records = await store.dataRecords(ofTypes: Self.allTypes)
+		let matching = records.filter {
+			isEqual($0.displayName, host) && (ignoreWhitelist || !isWhitelisted($0.displayName))
+		}
+		await store.removeData(ofTypes: Self.allTypes, for: matching)
 	}
 
 	/**
@@ -145,7 +134,7 @@ class WebsiteStorage {
 				for type in record.dataTypes {
 					let type = self.pretty(type: type)
 
-					details[type] = details[type] ?? 0 + 1
+					details[type] = (details[type] ?? 0) + 1
 				}
 			}
 		}

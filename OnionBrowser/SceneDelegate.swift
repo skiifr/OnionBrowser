@@ -298,9 +298,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 				}
 			}
 
-			WebsiteStorage.shared.cleanup()
-
-			completion?(true)
+			Task { @MainActor in
+				await WebsiteStorage.shared.cleanupAndWait()
+				completion?(true)
+			}
 		}
 		else {
 			Log.debug(for: Self.self, "Unable to handle shortcut type '\(shortcut.type)'!")
