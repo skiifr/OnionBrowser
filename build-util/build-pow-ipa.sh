@@ -184,6 +184,9 @@ if [[ "$MODE" == --native ]]; then exit 0; fi
 test -s "$ROOT/OnionBrowser/version.h"
 test -s "$OUT/tor-sha256.txt"
 test -d "$VENDOR/tor.xcframework"
+# Require an iOS 27 SDK for the single supported deployment target.
+sdk_major="$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)"
+[[ "$sdk_major" =~ ^[0-9]+$ ]] && (( sdk_major >= 27 )) || { echo "iOS 27 SDK required" >&2; exit 1; }
 # No credentials or privileged entitlements are required to make an unsigned
 # payload; installation requires the user's own signing/provisioning process.
 xcodebuild -project OnionBrowser.xcodeproj -scheme OnionBrowser \
@@ -191,7 +194,7 @@ xcodebuild -project OnionBrowser.xcodeproj -scheme OnionBrowser \
   -derivedDataPath "$ROOT/pow-derived" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
   CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-  PRODUCT_BUNDLE_IDENTIFIER=cloud.skiifr.onionpowlab \
+  PRODUCT_BUNDLE_IDENTIFIER=org.onionpowlab.browser IPHONEOS_DEPLOYMENT_TARGET=27.0 \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO ENABLE_USER_SCRIPT_SANDBOXING=NO \
   LD_GENERATE_MAP_FILE=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=POW_LAB \
   build 2>&1 | tee "$OUT/xcodebuild.log"
@@ -202,7 +205,7 @@ BIN="$APP/OnionBrowser"
 test -s "$BIN"
 xcrun lipo "$BIN" -verify_arch arm64
 xcrun lipo -archs "$BIN"
-test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = cloud.skiifr.onionpowlab
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = org.onionpowlab.browser
 # Verify the final executable's link map, not just the intermediate archive.
 find "$ROOT/pow-derived" -type f -iname '*LinkMap*' -print > "$OUT/link-maps.txt"
 test -s "$OUT/link-maps.txt"

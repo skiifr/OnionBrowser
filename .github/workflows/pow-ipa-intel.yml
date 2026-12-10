@@ -1,12 +1,5 @@
 name: Onion PoW Lab device IPA (Intel fallback)
 on:
-  push:
-    branches: ['3.X']
-    paths:
-      - 'build-util/build-pow-ipa.sh'
-      - 'build-util/mk_build_versions.sh'
-      - 'OnionBrowser/**'
-      - '.github/workflows/pow-ipa-intel.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -93,8 +86,8 @@ jobs:
             pow-output/corresponding-source.tar.gz
           if-no-files-found: error
           retention-days: 7
-      - name: Upload diagnostic logs
-        if: always()
+      - name: Upload diagnostic logs (disabled for public review)
+        if: ${{ false }}
         uses: actions/upload-artifact@v4
         with:
           name: PoW-build-diagnostics

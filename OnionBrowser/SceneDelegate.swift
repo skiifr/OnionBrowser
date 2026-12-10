@@ -33,6 +33,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	private var firstRun = true
 
 	private var launchUrls = [URL]()
+#if POW_LAB
+	private var privacyCover: UIView?
+#endif
 
 
 	func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
@@ -53,6 +56,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		// Custom scheme
 		launchUrls.append(contentsOf: connectionOptions.urlContexts.map({ $0.url }))
 
+#if POW_LAB
+		Settings.openTabs = nil
+		WebsiteStorage.shared.cleanup()
+#else
 		if Settings.tabSecurity == .alwaysRemember
 			|| (
 				Settings.tabSecurity == .forgetOnShutdown
@@ -81,6 +88,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			WebsiteStorage.shared.cleanup()
 		}
 
+#endif
 		AppDelegate.shared?.firstScene = false
 
 
@@ -121,7 +129,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 		verified = false
 
+#if POW_LAB
+		privacyCover?.removeFromSuperview()
+		privacyCover = nil
+#else
 		BlurredSnapshot.remove()
+#endif
 
 		Task {
 			await show(await OrbotManager.shared.checkStatus())
@@ -158,9 +171,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			browsingUi.removeAllTabs()
 		}
 
+#if POW_LAB
+		if let window, privacyCover == nil {
+			let cover = UIView(frame: window.bounds)
+			cover.backgroundColor = .black
+			cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+			cover.isUserInteractionEnabled = true
+			window.addSubview(cover)
+			privacyCover = cover
+		}
+#else
 		if Settings.hideContent {
 			BlurredSnapshot.create(window)
 		}
+#endif
 
 		// Prepare to stop Tor properly, in case we get shut down.
 		AppDelegate.shared?.maybeStopApp()
@@ -172,6 +196,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	}
 
 	func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+#if POW_LAB
+		return nil
+#else
 		guard Settings.tabSecurity != .clearOnBackground,
 			  !browsingUi.tabs.isEmpty,
 			  let type = Bundle.main.activityType
@@ -184,6 +211,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		browsingUi.encodeRestorableState(with: activity)
 
 		return activity
+#endif
 	}
 
 

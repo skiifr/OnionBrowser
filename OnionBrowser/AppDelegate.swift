@@ -66,6 +66,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 	func application(_ application: UIApplication, willFinishLaunchingWithOptions
 					 launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool
 	{
+#if POW_LAB
+		for key in ["nextcloud_username", "nextcloud_password", "orbot_api_token", "open_tabs"] {
+			UserDefaults.standard.removeObject(forKey: key)
+		}
+		application.ignoreSnapshotOnNextApplicationLaunch()
+#endif
 		adjustMuteSwitchBehavior()
 
 		DownloadHelper.purge()

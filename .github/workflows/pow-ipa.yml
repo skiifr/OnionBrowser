@@ -32,8 +32,8 @@ jobs:
             pow-output/corresponding-source.tar.gz
           if-no-files-found: error
           retention-days: 7
-      - name: Upload diagnostic logs
-        if: always()
+      - name: Upload diagnostic logs (disabled for public review)
+        if: ${{ false }}
         uses: actions/upload-artifact@v4
         with:
           name: PoW-build-diagnostics

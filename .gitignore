@@ -32,3 +32,20 @@ fastlane/report.xml
 Resources/light-onlydomains.txt
 Resources/geoip
 Resources/geoip6
+
+# Local device/security materials — never commit
+.env
+.env.*
+*.p12
+*.pfx
+*.mobileprovision
+*.key
+*.pem
+*.pcap
+*.pcapng
+*.ipa
+*.log
+*.xcuserstate
+pow-derived/
+pow-output/
+vendor/Tor.framework/

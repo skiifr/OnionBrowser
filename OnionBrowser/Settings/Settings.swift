@@ -382,28 +382,52 @@ class Settings: IPtProxyUI_Shared.Settings {
 
 	class var nextcloudUsername: String? {
 		get {
-			UserDefaults.standard.string(forKey: "nextcloud_username")
+#if POW_LAB
+			return nil
+#else
+			return UserDefaults.standard.string(forKey: "nextcloud_username")
+#endif
 		}
 		set {
+#if POW_LAB
+			UserDefaults.standard.removeObject(forKey: "nextcloud_username")
+#else
 			UserDefaults.standard.set(newValue, forKey: "nextcloud_username")
+#endif
 		}
 	}
 
 	class var nextcloudPassword: String? {
 		get {
-			UserDefaults.standard.string(forKey: "nextcloud_password")
+#if POW_LAB
+			return nil
+#else
+			return UserDefaults.standard.string(forKey: "nextcloud_password")
+#endif
 		}
 		set {
+#if POW_LAB
+			UserDefaults.standard.removeObject(forKey: "nextcloud_password")
+#else
 			UserDefaults.standard.set(newValue, forKey: "nextcloud_password")
+#endif
 		}
 	}
 
 	class var orbotApiToken: String? {
 		get {
-			UserDefaults.standard.string(forKey: "orbot_api_token")
+#if POW_LAB
+			return nil
+#else
+			return UserDefaults.standard.string(forKey: "orbot_api_token")
+#endif
 		}
 		set {
+#if POW_LAB
+			UserDefaults.standard.removeObject(forKey: "orbot_api_token")
+#else
 			UserDefaults.standard.set(newValue, forKey: "orbot_api_token")
+#endif
 		}
 	}
 

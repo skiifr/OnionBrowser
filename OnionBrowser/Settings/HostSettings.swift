@@ -157,7 +157,11 @@ class HostSettings: NSObject {
 	*/
 	var ignoreTlsErrors: Bool {
 		get {
+#if POW_LAB
+			return false
+#else
 			return get(Self.ignoreTlsErrorsKey) == Self.true
+#endif
 		}
 		set {
 			raw[Self.ignoreTlsErrorsKey] = newValue ? Self.true : Self.false
@@ -196,7 +200,11 @@ class HostSettings: NSObject {
 	*/
 	var universalLinkProtection: Bool {
 		get {
+#if POW_LAB
+			return true
+#else
 			return get(Self.universalLinkProtectionKey) == Self.true
+#endif
 		}
 		set {
 			raw[Self.universalLinkProtectionKey] = newValue ? Self.true : Self.false
@@ -277,7 +285,11 @@ class HostSettings: NSObject {
 		get {
 			// This twisted logic is necessary to make sure, default is on
 			// after an upgrade from an older version, which didn't have this option.
+#if POW_LAB
+			return false
+#else
 			return get(Self.linkPreviewKey) != Self.false
+#endif
 		}
 		set {
 			raw[Self.linkPreviewKey] = newValue ? Self.true : Self.false
