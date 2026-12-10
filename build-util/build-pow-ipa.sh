@@ -208,6 +208,7 @@ test -s "$BIN"
 xcrun lipo "$BIN" -verify_arch arm64
 xcrun lipo -archs "$BIN"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = org.onionpowlab.browser
+test "$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$APP/Info.plist")" = 27.0
 # Verify the final executable's link map, not just the intermediate archive.
 find "$ROOT/pow-derived" -type f -iname '*LinkMap*' -print > "$OUT/link-maps.txt"
 test -s "$OUT/link-maps.txt"

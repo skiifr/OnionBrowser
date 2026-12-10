@@ -1,7 +1,11 @@
 name: Onion PoW Lab device IPA
-# Manual fallback only; Intel pipeline is the sole automatic IPA build.
+# Explicit review-branch workflow-file change triggers the requested test build.
+# Ordinary source pushes cannot start IPA builds.
 on:
   workflow_dispatch:
+  push:
+    branches: [privacy-stability-review]
+    paths: ['.github/workflows/pow-ipa.yml']
 permissions:
   contents: read
 concurrency:
@@ -12,9 +16,20 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Validate actual runner and source before native compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          sdk_major="$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)"
+          [[ "$sdk_major" =~ ^[0-9]+$ ]] && (( sdk_major >= 27 ))
+          python3 build-util/check-hardened-source.py
       - name: Build and verify unsigned device IPA
         shell: bash
         run: bash build-util/build-pow-ipa.sh
