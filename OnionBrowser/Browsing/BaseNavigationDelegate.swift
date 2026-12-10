@@ -73,6 +73,9 @@ class BaseNavigationDelegate {
 			}
 
 		case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
+#if POW_LAB
+			return nil
+#else
 			let storage = URLCredentialStorage.shared
 
 			// If we have existing credentials for this realm, try them.
@@ -81,6 +84,7 @@ class BaseNavigationDelegate {
 			{
 				return credential
 			}
+#endif
 
 		default:
 			break
@@ -91,6 +95,9 @@ class BaseNavigationDelegate {
 
 	class func shouldAllowDeprecatedTls(_ challenge: URLAuthenticationChallenge) -> Bool?
 	{
+#if POW_LAB
+		return false
+#else
 		let space = challenge.protectionSpace
 
 		guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust
@@ -103,5 +110,6 @@ class BaseNavigationDelegate {
 		}
 
 		return nil
+#endif
 	}
 }

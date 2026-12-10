@@ -120,6 +120,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 	func application(_ application: UIApplication, shouldRestoreApplicationState coder: NSCoder) -> Bool
 	{
+#if POW_LAB
+		return false
+#else
 		if testing {
 			return false
 		}
@@ -135,11 +138,16 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		Settings.stateRestoreLock = true
 
 		return true
+#endif
 	}
 
 	func application(_ application: UIApplication, shouldSaveApplicationState coder: NSCoder) -> Bool
 	{
+#if POW_LAB
+		return false
+#else
 		return !testing && Settings.tabSecurity != .clearOnBackground
+#endif
 	}
 
 	func application(_ application: UIApplication, shouldSaveSecureApplicationState coder: NSCoder) -> Bool

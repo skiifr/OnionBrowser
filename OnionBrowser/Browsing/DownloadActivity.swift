@@ -55,6 +55,7 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 	}()
 
 	private var task: URLSessionDownloadTask?
+	private var activeSession: URLSession?
 	private var finished = false
 
 
@@ -101,9 +102,9 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 			guard webView === self.tab?.webView else { self.finishOnce(false); return }
 			do {
 				let session = try TorManager.shared.session(cookies, for: url, delegate: self)
+				self.activeSession = session
 				self.task = session.downloadTask(with: URLRequest(url: url))
 				self.task?.resume()
-				session.finishTasksAndInvalidate()
 			} catch {
 				self.showError(error)
 				self.finishOnce(false)
@@ -186,6 +187,9 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 	private func finishOnce(_ success: Bool) {
 		guard !finished else { return }
 		finished = true
+		if success { activeSession?.finishTasksAndInvalidate() }
+		else { activeSession?.invalidateAndCancel() }
+		activeSession = nil
 		activityDidFinish(success)
 	}
 

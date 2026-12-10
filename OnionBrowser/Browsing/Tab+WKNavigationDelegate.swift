@@ -156,10 +156,12 @@ extension Tab: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+		guard webView === self.webView else { return }
 		PoWDiagnostics.shared.record("Web navigation finished callback")
 		Task {
 			// If we have JavaScript blocked, these will be empty.
 			var finalUrl = await stringByEvaluatingJavaScript(from: "window.location.href")
+			guard webView === self.webView else { return }
 
 			if finalUrl?.isEmpty ?? true {
 				finalUrl = webView.url?.absoluteString
@@ -188,11 +190,13 @@ extension Tab: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) {
+		guard webView === self.webView else { return }
 		PoWDiagnostics.shared.browserError(error, stage: "committed")
 		handle(error: error, webView, navigation)
 	}
 
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
+		guard webView === self.webView else { return }
 		PoWDiagnostics.shared.browserError(error, stage: "provisional")
 		handle(error: error, webView, navigation)
 	}
@@ -200,6 +204,7 @@ extension Tab: WKNavigationDelegate {
 	func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
 				 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)
 	{
+		guard webView === self.webView else { return completionHandler(.cancelAuthenticationChallenge, nil) }
 		handle(challenge: challenge, completionHandler)
 	}
 
@@ -209,11 +214,15 @@ extension Tab: WKNavigationDelegate {
 
 		switch space.authenticationMethod {
 		case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
-			let storage = URLCredentialStorage.shared
+#if POW_LAB
+			let storage: URLCredentialStorage? = nil
+#else
+			let storage: URLCredentialStorage? = .shared
+#endif
 
 			// If we have existing credentials for this realm, try them first.
 			if challenge.previousFailureCount < 1,
-				let credential = storage.credentials(for: space)?.first?.value
+				let credential = storage?.credentials(for: space)?.first?.value
 			{
 				completionHandler(.useCredential, credential)
 			}
@@ -236,17 +245,17 @@ extension Tab: WKNavigationDelegate {
 					// In case we stored incorrect credentials on the previous
 					// login attempt, purge stored credentials for the
 					// protectionSpace before storing new ones.
-					for c in storage.credentials(for: space) ?? [:] {
-						storage.remove(c.value, for: space)
+					for c in storage?.credentials(for: space) ?? [:] {
+						storage?.remove(c.value, for: space)
 					}
 
 					let textFields = alert.textFields
 
 					let credential = URLCredential(user: textFields?.first?.text ?? "",
 												   password: textFields?.last?.text ?? "",
-												   persistence: .forSession)
+												   persistence: storage == nil ? .none : .forSession)
 
-					storage.set(credential, for: space)
+					storage?.set(credential, for: space)
 
 					completionHandler(.useCredential, credential)
 				})
@@ -378,6 +387,7 @@ extension Tab: WKNavigationDelegate {
 
 		var alert = AlertHelper.build(message: msg)
 
+#if !POW_LAB
 		if isTLSError, let host = failedUrl.host {
 			alert.addAction(AlertHelper.destructiveAction(
 				NSLocalizedString("Ignore for this host", comment: ""),
@@ -434,6 +444,7 @@ extension Tab: WKNavigationDelegate {
 			])
 		}
 
+#endif
 		tabDelegate?.present(alert, nil)
 
 		self.webView(webView, didFinish: navigation)

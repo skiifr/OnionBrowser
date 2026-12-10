@@ -203,9 +203,13 @@ class TorManager {
 #if POW_LAB
 		guard #available(iOS 27.0, *) else { throw Errors.unsupportedOS }
 #endif
+#if POW_LAB
+		if status == .started { return }
+#endif
 		let waiter = try beginBootstrap()
 		defer { endBootstrap(waiter) }
 		let generation = lifecycleGeneration
+		do {
 		self.transport = transport
 
 		if !torRunning {
@@ -225,7 +229,6 @@ class TorManager {
 			try await updateConfig(transport)
 		}
 
-		do {
 			try await Task.sleep(nanoseconds: UInt64(0.65 * Double(NSEC_PER_SEC)))
 			try checkGeneration(generation)
 
@@ -301,11 +304,11 @@ class TorManager {
 					}
 
 					if let progress { PoWDiagnostics.shared.record("Tor bootstrap \(progress)%") }
-					progressCallback(progress, arguments?["SUMMARY"])
-
-					if progress ?? 0 >= 100 {
-						torController.removeObserver(self.progressObs)
-						self.progressObs = nil
+					let summary = arguments?["SUMMARY"]
+					let reportedProgress = progress
+					Task { @MainActor in
+						guard self.lifecycleGeneration == generation else { return }
+						progressCallback(reportedProgress, summary)
 					}
 
 					return true
@@ -328,6 +331,10 @@ class TorManager {
 					establishedObs = torController.addObserver(forCircuitEstablished: { established in
 						if established { waiter.finish(.success(())) }
 					})
+					Task { @MainActor in
+						let status = await torController.info(forKeys: ["status/circuit-established"])
+						if status.first == "1" { waiter.finish(.success(())) }
+					}
 				}
 			} onCancel: {
 				waiter.finish(.failure(CancellationError()))
@@ -486,7 +493,7 @@ class TorManager {
 
 #if POW_LAB
 		guard #available(iOS 27.0, *) else { throw Errors.unsupportedOS }
-		guard status == .started else { throw Errors.noSocksAddr }
+		guard Settings.useBuiltInTor == true, status == .started else { throw Errors.noSocksAddr }
 #endif
 		proxyLock.lock()
 		defer { proxyLock.unlock() }
@@ -496,9 +503,6 @@ class TorManager {
 			configuration.allowFailover = false
 			conf.proxyConfigurations = [configuration]
 		}
-#if POW_LAB
-		else { throw Errors.noSocksAddr }
-#endif
 		let session = URLSession(configuration: conf, delegate: delegate, delegateQueue: .main)
 		nativeSessions.removeAll { $0.value == nil }
 		nativeSessions.append(WeakSession(session))
