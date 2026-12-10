@@ -227,6 +227,7 @@ class Tab: UIView {
 	}()
 
 	var downloadedFile: URL?
+	var activeDownload: WKDownload?
 
 	private(set) lazy var refresher: UIRefreshControl = {
 		let refresher = UIRefreshControl()

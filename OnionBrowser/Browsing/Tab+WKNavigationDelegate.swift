@@ -141,6 +141,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+		guard webView === self.webView else { return }
         PoWDiagnostics.shared.record("Web navigation committed")
 		url = webView.url ?? URL.start
 
@@ -148,11 +149,11 @@ extension Tab: WKNavigationDelegate {
 	}
 
 	func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-		download.delegate = self
+		beginDownload(download, from: webView)
 	}
 
 	func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-		download.delegate = self
+		beginDownload(download, from: webView)
 	}
 
 	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {

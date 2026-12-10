@@ -139,7 +139,7 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 		guard !finished, OrbotManager.shared.allowRequests(), let response = downloadTask.response as? HTTPURLResponse,
 			  response.statusCode >= 200 && response.statusCode < 300,
 			  let filename = response.suggestedFilename,
-			  let destination = DownloadHelper.getDirectory()?.appendingPathComponent(filename),
+			  let destination = DownloadHelper.destination(for: filename),
 			  let vc = vc,
 			  let actionBt = vc.actionBt
 		else {
@@ -152,6 +152,7 @@ class DownloadActivity: UIActivity, URLSessionDownloadDelegate {
 			try FileManager.default.moveItem(at: location, to: destination)
 		}
 		catch {
+			DownloadHelper.discard(destination)
 			showError(error)
 
 			return finishOnce(false)

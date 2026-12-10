@@ -14,98 +14,95 @@ import QuickLook
 
 extension Tab: WKDownloadDelegate, QLPreviewControllerDelegate, QLPreviewControllerDataSource {
 
-	/**
-	Should be called whenever navigation occurs or
-	when the WebViewTab is being closed.
-	*/
 	func cancelDownload() {
-		if downloadedFile != nil {
-			// Delete the temporary file.
-			try? FileManager.default.removeItem(at: downloadedFile!)
-
-			downloadedFile = nil
-		}
-
-		if previewController != nil {
-			previewController?.view.removeFromSuperview()
-			previewController?.removeFromParent()
+		let download = activeDownload
+		let file = downloadedFile
+		activeDownload = nil
+		downloadedFile = nil
+		if let controller = previewController {
+			controller.delegate = nil
+			controller.dataSource = nil
+			controller.willMove(toParent: nil)
+			controller.view.removeFromSuperview()
+			controller.removeFromParent()
 			previewController = nil
 		}
-
+		if let download {
+			download.delegate = nil
+			download.cancel { _ in
+				if let file { DownloadHelper.discard(file) }
+			}
+		} else if let file {
+			DownloadHelper.discard(file)
+		}
 		overlay.removeFromSuperview()
 	}
 
-
-	// MARK: WKDownloadDelegate
+	func beginDownload(_ download: WKDownload, from source: WKWebView) {
+		guard source === webView, OrbotManager.shared.allowRequests() else { download.cancel(nil); return }
+		cancelDownload()
+		activeDownload = download
+		download.delegate = self
+	}
 
 	func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
 				  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void)
 	{
-		guard let dir = DownloadHelper.getDirectory() else {
-			downloadedFile = nil
+		guard download === activeDownload, OrbotManager.shared.allowRequests(),
+			  let destination = DownloadHelper.destination(for: suggestedFilename) else {
 			completionHandler(nil)
-
 			return
 		}
-
-		downloadedFile = dir.appendingPathComponent(suggestedFilename, isDirectory: false)
-
-		// Remove old file, if it does exist.
-		if downloadedFile?.exists ?? false {
-			try? FileManager.default.removeItem(at: downloadedFile!)
-		}
-
-		completionHandler(downloadedFile)
+		downloadedFile = destination
+		completionHandler(destination)
 	}
 
 	func download(_ download: WKDownload, didReceive challenge: URLAuthenticationChallenge,
 				  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)
 	{
+		guard download === activeDownload, OrbotManager.shared.allowRequests() else {
+			return completionHandler(.cancelAuthenticationChallenge, nil)
+		}
 		handle(challenge: challenge, completionHandler)
 	}
 
 	func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+		guard download === activeDownload else { return }
+		activeDownload = nil
+		cancelDownload()
 		Log.error(for: Self.self, error.localizedDescription)
 	}
 
 	func downloadDidFinish(_ download: WKDownload) {
-		Task {
-			await MainActor.run {
-				if downloadedFile?.exists ?? false {
-					showDownload()
-				}
-			}
+		guard download === activeDownload else { return }
+		activeDownload = nil
+		guard OrbotManager.shared.allowRequests(), downloadedFile?.exists == true else {
+			cancelDownload()
+			return
 		}
+		showDownload()
 	}
-
-
-	// MARK: QLPreviewControllerDelegate
 
 	func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
-		return downloadedFile! as NSURL
+		guard controller === previewController, let file = downloadedFile else {
+			return URL(fileURLWithPath: "/dev/null") as NSURL
+		}
+		return file as NSURL
 	}
-
-
-	// MARK: QLPreviewControllerDataSource
 
 	func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
-		return downloadedFile != nil ? 1 : 0
+		return controller === previewController && downloadedFile != nil ? 1 : 0
 	}
 
-	// MARK: Private Methods
-
 	private func showDownload() {
-		previewController = QLPreviewController()
-		previewController?.delegate = self
-		previewController?.dataSource = self
-
-		sceneDelegate?.browsingUi.addChild(previewController!)
-
-		previewController?.view.add(to: self)
-
-		previewController?.didMove(toParent: sceneDelegate?.browsingUi)
-
-		// Positively show toolbar, as users can't scroll it back up.
+		guard let parent = sceneDelegate?.browsingUi, downloadedFile?.exists == true else { return }
+		let controller = QLPreviewController()
+		previewController = controller
+		controller.delegate = self
+		controller.dataSource = self
+		parent.addChild(controller)
+		controller.view.add(to: self)
+		controller.didMove(toParent: parent)
 		if let scrollView = scrollView {
 			scrollView.delegate?.scrollViewDidScrollToTop?(scrollView)
 		}

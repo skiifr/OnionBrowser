@@ -119,6 +119,12 @@ extension Tab: UIActivityItemSource {
 	}
 
 	func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+#if POW_LAB
+		// No remote icon request or destination URL supplied to LinkPresentation.
+		let local = LPLinkMetadata()
+		local.title = title
+		return local
+#else
 		let metadata = LPLinkMetadata()
 		metadata.originalURL = url
 		metadata.url = url
@@ -156,5 +162,6 @@ extension Tab: UIActivityItemSource {
 		}
 
 		return metadata
+#endif
 	}
 }

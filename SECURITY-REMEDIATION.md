@@ -21,3 +21,7 @@ Corrected conditional-compilation syntax in native-session guard. Bootstrap obse
 ## Source preflight
 
 `python3 build-util/check-hardened-source.py` runs Linux Swift parsing in both flavors, shell/plist checks, and extracts the exact BootstrapWaiter from TorManager.swift for 1,500 standalone success/cancellation/race cases. It is deliberately not an Apple SDK typecheck or IPA build. A dedicated branch-only Ubuntu workflow runs these checks without credentials or artifacts. A local standalone transcription of the gate passed 1,500 cases; the repository workflow must independently confirm the exact current source.
+
+## Download lifetime pass
+
+WebKit downloads now retain and cancel the exact WKDownload, reject stale callbacks, and allocate unique sanitized destination folders. Native download destination uses the same helper. QuickLook teardown detaches delegates and avoids forced unwraps; user-requested sharing supplies local title metadata only. Real-device testing remains necessary; cancellation does not prove OS egress isolation.

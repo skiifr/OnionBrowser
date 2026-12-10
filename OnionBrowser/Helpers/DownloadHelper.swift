@@ -33,6 +33,29 @@ class DownloadHelper {
 		return directory
 	}
 
+	// Never treat a server-supplied name as a path; give each transfer a private directory.
+	class func destination(for suggestedName: String) -> URL? {
+		guard let root = getDirectory() else { return nil }
+		let name = (suggestedName as NSString).lastPathComponent
+		let safeName = name.isEmpty || name == "." || name == ".." || name.contains("\\") || name.contains("/") ? "download" : String(name.prefix(180))
+		let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+		do {
+			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+				attributes: [.posixPermissions: NSNumber(value: 0o700)])
+			return folder.appendingPathComponent(safeName, isDirectory: false)
+		} catch { return nil }
+	}
+
+	class func discard(_ file: URL) {
+		let parent = file.deletingLastPathComponent().standardizedFileURL
+		let root = directory.standardizedFileURL
+		if parent.deletingLastPathComponent() == root, UUID(uuidString: parent.lastPathComponent) != nil {
+			try? FileManager.default.removeItem(at: parent)
+		} else if parent == root {
+			try? FileManager.default.removeItem(at: file)
+		}
+	}
+
 	class func purge() {
 		try? FileManager.default.removeItem(at: directory)
 	}
